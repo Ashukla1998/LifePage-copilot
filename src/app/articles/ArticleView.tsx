@@ -50,7 +50,7 @@ interface ArticleViewProps {
 }
 
 const DEFAULT_TITLE = "Deep dive into Your Career";
-const AI_WAIT_SECONDS = 30;
+const AI_WAIT_SECONDS = 40;
 
 // The page remounts this component (via `key`) whenever the article in the URL changes,
 // so every piece of state below belongs to a single article.

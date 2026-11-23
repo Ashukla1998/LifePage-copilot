@@ -31,6 +31,58 @@ function CompareCareersContent() {
   const excludedTopics = useRef<string[]>([]);
 
   // 🔹 INIT DATA FETCH BASED ON URL "?career=..."
+  // useEffect(() => {
+  //   async function init() {
+  //     if (!term) return;
+  //     try {
+  //       const LeftResult = await fetch(`${API_BASE}/compare`, {
+  //         method: 'POST',
+  //         headers: { 'Content-Type': 'application/json' },
+  //         body: JSON.stringify({ name: term }),
+  //       });
+  //       const LeftData = await LeftResult.json();
+
+  //       if (!LeftData.success || !LeftData.data) {
+  //         console.error('Career not found in API search.');
+  //         return;
+  //       }
+
+  //       const res = await fetch(`${API_BASE}/getUserQuestions`, {
+  //         method: 'GET',
+  //         headers: { 'Content-Type': 'application/json' },
+  //       });
+  //       const data = await res.json();
+
+  //       if (!data.success || !data.data || data.data.length === 0) {
+  //         return;
+  //       }
+
+  //       const initialLeft: CareerData = LeftData.data;
+  //       const availableCareers = data.data.filter(
+  //         (item: CareerData) => item.session.sessionid !== initialLeft.session.sessionid
+  //       );
+
+  //       if (availableCareers.length === 0) {
+  //         return;
+  //       }
+
+  //       const initialRight: CareerData = availableCareers[0];
+
+  //       setLeftCareer(initialLeft);
+  //       setRightCareer(initialRight);
+
+  //       excludeList.current = [
+  //         initialLeft.session.sessionid,
+  //         initialRight.session.sessionid,
+  //       ];
+  //     } catch (err) {
+  //       console.error(err);
+  //     }
+  //   }
+  //   init();
+  // }, [term]);
+
+  // 🔹 INIT DATA FETCH BASED ON URL "?career=..."
   useEffect(() => {
     async function init() {
       if (!term) return;
@@ -42,11 +94,6 @@ function CompareCareersContent() {
         });
         const LeftData = await LeftResult.json();
 
-        if (!LeftData.success || !LeftData.data) {
-          console.error('Career not found in API search.');
-          return;
-        }
-
         const res = await fetch(`${API_BASE}/getUserQuestions`, {
           method: 'GET',
           headers: { 'Content-Type': 'application/json' },
@@ -57,10 +104,30 @@ function CompareCareersContent() {
           return;
         }
 
-        const initialLeft: CareerData = LeftData.data;
-        const availableCareers = data.data.filter(
-          (item: CareerData) => item.session.sessionid !== initialLeft.session.sessionid
-        );
+        const isLeftFound = Boolean(LeftData.success && LeftData.data);
+
+        // Fallback CareerData using rightSide.png when the searched career isn't found
+        const fallbackLeftCareer: CareerData = {
+          session: {
+            sessionid: 'not-found-placeholder',
+            topic: term,
+            division: '',
+            subdivision: '',
+            image: '/rightSide.png', // Match whatever image key CareerData expects (e.g. image, thumbnail, img)
+          },
+          questions: [],
+        } as CareerData;
+
+        const initialLeft: CareerData = isLeftFound
+          ? LeftData.data
+          : fallbackLeftCareer;
+
+        const availableCareers = isLeftFound
+          ? data.data.filter(
+              (item: CareerData) =>
+                item.session.sessionid !== initialLeft.session.sessionid
+            )
+          : data.data;
 
         if (availableCareers.length === 0) {
           return;
@@ -71,10 +138,9 @@ function CompareCareersContent() {
         setLeftCareer(initialLeft);
         setRightCareer(initialRight);
 
-        excludeList.current = [
-          initialLeft.session.sessionid,
-          initialRight.session.sessionid,
-        ];
+        excludeList.current = isLeftFound
+          ? [initialLeft.session.sessionid, initialRight.session.sessionid]
+          : [initialRight.session.sessionid];
       } catch (err) {
         console.error(err);
       }
