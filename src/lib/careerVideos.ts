@@ -1,5 +1,5 @@
 import { API_BASE } from "@/lib/api";
-import { resolveVideoUrl } from "@/lib/articles";
+import { dashManifestUrl, resolveVideoUrl } from "@/lib/articles";
 
 // Random career videos for the home page grid.
 // Primary source: the backend's RandomCareerVideos endpoint (one query, speaker included).
@@ -18,6 +18,8 @@ export interface CareerVideo {
   experienceYears: number | null;
   thumbUrl: string;
   videoUrl: string;
+  /** Adaptive (DASH) stream for full playback; the MP4 is the fallback */
+  dashUrl: string;
 }
 
 /** A session row as RandomCareerVideos and SearchByName return it */
@@ -68,6 +70,7 @@ function toCareerVideo(row: SessionRow | undefined): CareerVideo | null {
     experienceYears: experienceYears(row.from_ts, row.to_ts),
     thumbUrl: row.thumbfile ? resolveVideoUrl(row.thumbfile, sessionId) : "",
     videoUrl: resolveVideoUrl(row.videofile, sessionId),
+    dashUrl: dashManifestUrl(row.videofile, sessionId),
   };
 }
 

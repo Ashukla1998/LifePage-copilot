@@ -95,7 +95,7 @@ export default function Home() {
                     </span>
                     <div className="min-w-0">
                       <h2 className="text-lg font-bold leading-tight text-gray-900 sm:text-xl lg:text-2xl">{title}</h2>
-                      <p className="mt-1 text-sm leading-relaxed text-gray-600 sm:mt-1.5">{description}</p>
+                      {/* <p className="mt-1 text-sm leading-relaxed text-gray-600 sm:mt-1.5">{description}</p> */}
                     </div>
                   </div>
 

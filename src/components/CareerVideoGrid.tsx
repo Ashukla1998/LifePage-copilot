@@ -1,8 +1,8 @@
 "use client";
 
 import Image from "next/image";
-import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import CareerModal from "@/components/CareerModal";
 import type { CareerVideo } from "@/lib/careerVideos";
 
 // Square grid layouts for the small-screen picture grid (Tailwind needs literal class names)
@@ -25,8 +25,9 @@ interface CareerVideoGridProps {
 
 type State = { status: "loading" } | { status: "ready"; videos: CareerVideo[] } | { status: "error" };
 
-const careerHref = (video: CareerVideo) =>
-  `/articles?${new URLSearchParams({ profileid: video.sessionId, topic: video.career })}`;
+// Tile clicks open a details modal (which links on to the full career page)
+const TILE_CLASS =
+  "relative block h-full w-full cursor-pointer overflow-hidden bg-gray-900 outline-none focus-visible:ring-2 focus-visible:ring-orange-500 focus-visible:ring-inset";
 
 export default function CareerVideoGrid({
   mobileCount = MOBILE_COUNT,
@@ -34,6 +35,9 @@ export default function CareerVideoGrid({
   fallback = null,
 }: CareerVideoGridProps) {
   const [state, setState] = useState<State>({ status: "loading" });
+  const [selected, setSelected] = useState<CareerVideo | null>(null);
+  // Stable so the modal's keyboard/scroll-lock effect doesn't re-run every render
+  const closeModal = useCallback(() => setSelected(null), []);
   // One request covers both layouts
   const count = Math.max(mobileCount, desktopCount);
 
@@ -64,26 +68,39 @@ export default function CareerVideoGrid({
       <div className={`grid aspect-video w-full gap-0.5 bg-black md:hidden ${MOBILE_GRID[mobileCount]}`}>
         {state.status === "loading"
           ? skeletons(mobileCount)
-          : state.videos.slice(0, mobileCount).map((video) => <CareerThumb key={video.sessionId} video={video} />)}
+          : state.videos
+              .slice(0, mobileCount)
+              .map((video) => <CareerThumb key={video.sessionId} video={video} onOpen={setSelected} />)}
       </div>
 
       {/* md and up: 2x2 with hover video + details */}
       <div className="hidden aspect-video w-full grid-cols-2 grid-rows-2 gap-0.5 bg-black md:grid">
         {state.status === "loading"
           ? skeletons(desktopCount)
-          : state.videos.slice(0, desktopCount).map((video) => <CareerTile key={video.sessionId} video={video} />)}
+          : state.videos
+              .slice(0, desktopCount)
+              .map((video) => <CareerTile key={video.sessionId} video={video} onOpen={setSelected} />)}
       </div>
+
+      {selected && <CareerModal key={selected.sessionId} video={selected} onClose={closeModal} />}
     </>
   );
 }
 
-/** Small-screen tile: just the picture, linking to the career page */
-function CareerThumb({ video }: { video: CareerVideo }) {
+interface TileProps {
+  video: CareerVideo;
+  onOpen: (video: CareerVideo) => void;
+}
+
+/** Small-screen tile: just the picture; tap opens the details modal */
+function CareerThumb({ video, onOpen }: TileProps) {
   return (
-    <Link
-      href={careerHref(video)}
-      className="relative block h-full w-full overflow-hidden bg-gray-900 outline-none focus-visible:ring-2 focus-visible:ring-orange-500 focus-visible:ring-inset"
-      aria-label={`${video.speaker}, ${video.career}`}
+    <button
+      type="button"
+      onClick={() => onOpen(video)}
+      className={TILE_CLASS}
+      aria-label={`${video.speaker}, ${video.career}: show details`}
+      aria-haspopup="dialog"
     >
       {video.thumbUrl && (
         <Image
@@ -96,11 +113,12 @@ function CareerThumb({ video }: { video: CareerVideo }) {
           className="object-contain"
         />
       )}
-    </Link>
+    </button>
   );
 }
 
-function CareerTile({ video }: { video: CareerVideo }) {
+/** md+ tile: hover plays a muted preview + shows details; click opens the details modal */
+function CareerTile({ video, onOpen }: TileProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   // Only attach the MP4 once the tile is hovered, so videos don't download up front
   const [activated, setActivated] = useState(false);
@@ -131,14 +149,20 @@ function CareerTile({ video }: { video: CareerVideo }) {
     : "";
 
   return (
-    <Link
-      href={careerHref(video)}
+    <button
+      type="button"
+      onClick={() => {
+        // The modal plays the full video; don't keep the muted preview running behind it
+        stop();
+        onOpen(video);
+      }}
       onMouseEnter={play}
       onMouseLeave={stop}
       onFocus={play}
       onBlur={stop}
-      className="group relative block h-full w-full overflow-hidden bg-gray-900 outline-none focus-visible:ring-2 focus-visible:ring-orange-500 focus-visible:ring-inset"
-      aria-label={[video.speaker, video.designation, video.career, experience, video.lang].filter(Boolean).join(", ")}
+      className={`group ${TILE_CLASS}`}
+      aria-label={`${[video.speaker, video.designation, video.career, experience, video.lang].filter(Boolean).join(", ")}: show details`}
+      aria-haspopup="dialog"
     >
       {video.thumbUrl && (
         <Image
@@ -197,6 +221,6 @@ function CareerTile({ video }: { video: CareerVideo }) {
           </p>
         )}
       </div>
-    </Link>
+    </button>
   );
 }
