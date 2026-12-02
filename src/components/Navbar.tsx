@@ -138,33 +138,14 @@ export default function Navbar({ careerCount }: NavbarProps) {
                 {/* 🔹 Conditional Auth Items */}
                 {isLoggedIn ? (
                   <>
-                    <Link
-                      href="/my-dream-index-report"
-                      onClick={() => setIsOpen(false)}
-                      className="flex items-center gap-2.5 rounded-lg px-3 py-2 transition hover:bg-[#ffc000] hover:text-black"
-                    >
-                      My Dream Index Report
-                    </Link>
-                    <Link
-                      href="/my-favourites"
-                      onClick={() => setIsOpen(false)}
-                      className="flex items-center gap-2.5 rounded-lg px-3 py-2 transition hover:bg-[#ffc000] hover:text-black"
-                    >
-                      My Favourite
-                    </Link>
+                    {/* My Dream Index Report (/my-dream-index-report), My Favourite (/my-favourites) and
+                        My Profile (/profile) are hidden until those pages exist; they led to a 404 */}
                     <Link
                       href="/balance-report"
                       onClick={() => setIsOpen(false)}
                       className="flex items-center gap-2.5 rounded-lg px-3 py-2 transition hover:bg-[#ffc000] hover:text-black"
                     >
                       Balance Report
-                    </Link>
-                    <Link
-                      href="/profile"
-                      onClick={() => setIsOpen(false)}
-                      className="flex items-center gap-2.5 rounded-lg px-3 py-2 transition hover:bg-[#ffc000] hover:text-black"
-                    >
-                      My Profile
                     </Link>
                     <button
                       type="button"

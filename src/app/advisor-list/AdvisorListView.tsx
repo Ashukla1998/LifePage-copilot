@@ -17,7 +17,7 @@ import {
   Users,
 } from 'lucide-react';
 import Navbar from '../../components/Navbar';
-import { API_BASE } from '@/lib/api';
+import { API_BASE, trackUserEvent } from '@/lib/api';
 import { jakarta } from '@/lib/fonts';
 
 interface Advisor {
@@ -38,6 +38,14 @@ interface Advisor {
 interface UserEventBody {
   userid: string;
   end_time: string;
+}
+
+// 🔹 Event End-Time Tracker: fire-and-forget, so navigation never waits on the tracking API
+function sendEndTime() {
+  const userid = sessionStorage.getItem('lp_userid');
+  if (!userid) return;
+  const payload: UserEventBody = { userid, end_time: new Date().toISOString() };
+  trackUserEvent({ ...payload });
 }
 
 function AdvisorListContent() {
@@ -120,47 +128,11 @@ function AdvisorListContent() {
       });
   }, [careerRaw]);
 
-  // 🔹 Event End-Time Tracker API call helper
-  const sendEndTime = async () => {
-    const userid =
-      typeof window !== 'undefined' ? sessionStorage.getItem('lp_userid') : null;
-    if (!userid) return;
-
-    const payload: UserEventBody = {
-      userid: userid,
-      end_time: new Date().toISOString(),
-    };
-
-    try {
-      await fetch(`${API_BASE}/update_user_event`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
-    } catch (err) {
-      console.error('Tracking API error:', err);
-    }
-  };
-
   // 🔹 Tab closing / Visibility Change Page exit lifecycles
   useEffect(() => {
-    const handleUnload = () => {
-      const userid = sessionStorage.getItem('lp_userid');
-      if (!userid) return;
-
-      const payload = JSON.stringify({
-        userid: userid,
-        end_time: new Date().toISOString(),
-      });
-
-      if (navigator.sendBeacon) {
-        const blob = new Blob([payload], { type: 'application/json' });
-        navigator.sendBeacon(
-          `${API_BASE}/update_user_event`,
-          blob
-        );
-      }
-    };
+    // keepalive fetch instead of sendBeacon: a beacon is always a POST (the endpoint is PUT)
+    // and browsers block cross-site JSON beacons, so exit times were never recorded
+    const handleUnload = () => sendEndTime();
 
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'hidden') {
@@ -178,16 +150,16 @@ function AdvisorListContent() {
   }, []);
 
   // 🔹 Navigation Click handlers
-  const selectSpeaker = async (advisor: Advisor) => {
-    await sendEndTime();
+  const selectSpeaker = (advisor: Advisor) => {
+    sendEndTime();
 
     // The URL carries everything the article page needs
     const params = new URLSearchParams({ profileid: advisor.sessionid, topic: advisor.topic });
     router.push(`/articles?${params.toString()}`);
   };
 
-  const aiRedirect = async () => {
-    await sendEndTime();
+  const aiRedirect = () => {
+    sendEndTime();
 
     // Without a search term there's nothing for the AI to write about
     if (!careerRaw) {
@@ -198,8 +170,8 @@ function AdvisorListContent() {
     router.push(`/articles?fieldOfStudy=${encodeURIComponent(careerRaw)}`);
   };
 
-  const reset = async () => {
-    await sendEndTime();
+  const reset = () => {
+    sendEndTime();
     router.push('/learning-from-others');
   };
 

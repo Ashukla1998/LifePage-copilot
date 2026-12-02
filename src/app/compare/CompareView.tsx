@@ -1,23 +1,27 @@
 'use client';
 
-import React, { useState, useEffect, useRef, Suspense } from 'react';
+import React, { useState, useEffect, useRef, useCallback, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useTransitionRouter } from '@/components/PageTransition';
 import { toast } from 'sonner';
 import { Search } from 'lucide-react';
 import CareerDuelView, { type CareerData } from '@/components/CareerDuelView';
-import { API_BASE } from '@/lib/api';
+import { apiJson, trackUserEvent } from '@/lib/api';
+import { fetchNextCareer, fetchOpeningCareers, fetchRandomPair } from '@/lib/careerDuel';
 
-interface UserEventBody {
-  userid: string;
-  number_explore_click?: number;
-  number_none_click?: number;
-}
+const LOAD_ERROR = "We couldn't load careers right now. Please check your connection and try again.";
+const NOT_FOUND_ID = 'not-found-placeholder';
+
+/** Shown on the left when the searched career isn't in the database */
+const notFoundCareer = (term: string): CareerData => ({
+  session: { sessionid: NOT_FOUND_ID, topic: term, division: '', subdivision: '', image: '/rightSide.png' },
+  questions: [],
+});
 
 function CompareCareersContent() {
   const router = useTransitionRouter();
   const searchParams = useSearchParams();
-  const term = searchParams.get('career') || '';
+  const term = (searchParams.get('career') || '').trim();
 
   const [leftCareer, setLeftCareer] = useState<CareerData | null>(null);
   const [rightCareer, setRightCareer] = useState<CareerData | null>(null);
@@ -26,235 +30,115 @@ function CompareCareersContent() {
   const [leftClickCount, setLeftClickCount] = useState<number>(0);
   const [rightClickCount, setRightClickCount] = useState<number>(0);
 
+  const [loadError, setLoadError] = useState<string | null>(null);
+  // One request at a time: rapid clicks used to race and swap cards out of order
+  const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
+
   const excludeList = useRef<string[]>([]);
   const lastSelected = useRef<'left' | 'right' | null>(null);
   const excludedTopics = useRef<string[]>([]);
 
-  // 🔹 INIT DATA FETCH BASED ON URL "?career=..."
-  // useEffect(() => {
-  //   async function init() {
-  //     if (!term) return;
-  //     try {
-  //       const LeftResult = await fetch(`${API_BASE}/compare`, {
-  //         method: 'POST',
-  //         headers: { 'Content-Type': 'application/json' },
-  //         body: JSON.stringify({ name: term }),
-  //       });
-  //       const LeftData = await LeftResult.json();
-
-  //       if (!LeftData.success || !LeftData.data) {
-  //         console.error('Career not found in API search.');
-  //         return;
-  //       }
-
-  //       const res = await fetch(`${API_BASE}/getUserQuestions`, {
-  //         method: 'GET',
-  //         headers: { 'Content-Type': 'application/json' },
-  //       });
-  //       const data = await res.json();
-
-  //       if (!data.success || !data.data || data.data.length === 0) {
-  //         return;
-  //       }
-
-  //       const initialLeft: CareerData = LeftData.data;
-  //       const availableCareers = data.data.filter(
-  //         (item: CareerData) => item.session.sessionid !== initialLeft.session.sessionid
-  //       );
-
-  //       if (availableCareers.length === 0) {
-  //         return;
-  //       }
-
-  //       const initialRight: CareerData = availableCareers[0];
-
-  //       setLeftCareer(initialLeft);
-  //       setRightCareer(initialRight);
-
-  //       excludeList.current = [
-  //         initialLeft.session.sessionid,
-  //         initialRight.session.sessionid,
-  //       ];
-  //     } catch (err) {
-  //       console.error(err);
-  //     }
-  //   }
-  //   init();
-  // }, [term]);
-
-  // 🔹 INIT DATA FETCH BASED ON URL "?career=..."
-  useEffect(() => {
-    async function init() {
-      if (!term) return;
-      try {
-        const LeftResult = await fetch(`${API_BASE}/compare`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ name: term }),
-        });
-        const LeftData = await LeftResult.json();
-
-        const res = await fetch(`${API_BASE}/getUserQuestions`, {
-          method: 'GET',
-          headers: { 'Content-Type': 'application/json' },
-        });
-        const data = await res.json();
-
-        if (!data.success || !data.data || data.data.length === 0) {
-          return;
-        }
-
-        const isLeftFound = Boolean(LeftData.success && LeftData.data);
-
-        // Fallback CareerData using rightSide.png when the searched career isn't found
-        const fallbackLeftCareer: CareerData = {
-          session: {
-            sessionid: 'not-found-placeholder',
-            topic: term,
-            division: '',
-            subdivision: '',
-            image: '/rightSide.png', // Match whatever image key CareerData expects (e.g. image, thumbnail, img)
-          },
-          questions: [],
-        } as CareerData;
-
-        const initialLeft: CareerData = isLeftFound
-          ? LeftData.data
-          : fallbackLeftCareer;
-
-        const availableCareers = isLeftFound
-          ? data.data.filter(
-              (item: CareerData) =>
-                item.session.sessionid !== initialLeft.session.sessionid
-            )
-          : data.data;
-
-        if (availableCareers.length === 0) {
-          return;
-        }
-
-        const initialRight: CareerData = availableCareers[0];
-
-        setLeftCareer(initialLeft);
-        setRightCareer(initialRight);
-
-        excludeList.current = isLeftFound
-          ? [initialLeft.session.sessionid, initialRight.session.sessionid]
-          : [initialRight.session.sessionid];
-      } catch (err) {
-        console.error(err);
-      }
+  /** Runs one request at a time */
+  const runExclusive = async (task: () => Promise<void>) => {
+    if (busyRef.current) return;
+    busyRef.current = true;
+    setBusy(true);
+    try {
+      await task();
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
     }
-    init();
+  };
+
+  // 🔹 INIT DATA FETCH BASED ON URL "?career=..." (also used by "Try again")
+  const loadInitial = useCallback(async () => {
+    setLoadError(null);
+    setLeftCareer(null);
+    setRightCareer(null);
+    excludeList.current = [];
+    excludedTopics.current = [];
+
+    try {
+      const opening = await fetchOpeningCareers();
+
+      // No search term: start with an ordinary pair instead of loading forever
+      if (!term) {
+        setLeftCareer(opening[0]);
+        setRightCareer(opening[1]);
+        excludeList.current = [opening[0].session.sessionid, opening[1].session.sessionid];
+        return;
+      }
+
+      // A missing career isn't an error: show the placeholder on the left
+      let searched: CareerData | null = null;
+      try {
+        const result = await apiJson<{ success?: number; data?: CareerData }>('compare', {
+          method: 'POST',
+          body: { name: term },
+        });
+        if (result?.success && result.data?.session) searched = result.data;
+      } catch (err) {
+        console.error('Compare search failed:', err);
+      }
+
+      const initialLeft = searched ?? notFoundCareer(term);
+      const initialRight = opening.find((c) => c.session.sessionid !== initialLeft.session.sessionid);
+      if (!initialRight) throw new Error('No career to compare against');
+
+      setLeftCareer(initialLeft);
+      setRightCareer(initialRight);
+      excludeList.current = searched
+        ? [initialLeft.session.sessionid, initialRight.session.sessionid]
+        : [initialRight.session.sessionid];
+    } catch (err) {
+      console.error(err);
+      setLoadError(LOAD_ERROR);
+    }
   }, [term]);
 
-  // 🔹 EVENT TRACKING
+  useEffect(() => {
+    // Async load: state is only set after the request resolves
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    loadInitial();
+  }, [loadInitial]);
+
+  // 🔹 EVENT TRACKING (fire-and-forget; never delays the UI)
   const trackClick = (type: 'explore' | 'none') => {
-    const userid =
-      typeof window !== 'undefined' ? sessionStorage.getItem('lp_userid') : null;
-    if (!userid) {
-      console.warn("Tracking skipped: 'lp_userid' missing from sessionStorage.");
-      return;
-    }
-
-    const body: UserEventBody = { userid };
-    if (type === 'explore') {
-      body.number_explore_click = 1;
-    } else if (type === 'none') {
-      body.number_none_click = 1;
-    }
-
-    fetch(`${API_BASE}/update_user_event`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    }).catch((err) => console.error('Tracking error:', err));
+    const userid = sessionStorage.getItem('lp_userid');
+    if (!userid) return;
+    trackUserEvent(type === 'explore' ? { userid, number_explore_click: 1 } : { userid, number_none_click: 1 });
   };
 
   // 🔹 GET NEXT RELEVANT CAREER
   const getNextCareer = async (baseCareer: CareerData): Promise<CareerData | null> => {
-    // Extract category arrays with threshold >= 3%
-    const getCategoryQuestions = (cat: string) =>
-      baseCareer.questions
-        .filter((q) => q.que_category === cat && q.percentage >= 3)
-        .map((q) => q.question);
+    const exclude = [
+      ...new Set(
+        [...excludeList.current, leftCareer?.session.sessionid, rightCareer?.session.sessionid].filter(
+          (id): id is string => !!id && id !== NOT_FOUND_ID
+        )
+      ),
+    ];
+    const names = [
+      ...new Set(
+        [...excludedTopics.current, leftCareer?.session.topic, rightCareer?.session.topic].filter(
+          (t): t is string => !!t
+        )
+      ),
+    ];
 
-    const skills = getCategoryQuestions('Skills');
-    const education = getCategoryQuestions('Education');
-    const positives = getCategoryQuestions('Positives');
-    const challenges = getCategoryQuestions('Challenges');
-
-    const dynamicExclude = Array.from(
-      new Set([
-        ...excludeList.current,
-        leftCareer?.session.sessionid,
-        rightCareer?.session.sessionid,
-      ].filter((id): id is string => !!id))
-    );
-
-    const dynamicTopicExclude = Array.from(
-      new Set([
-        ...excludedTopics.current,
-        leftCareer?.session.topic,
-        rightCareer?.session.topic,
-      ].filter((t): t is string => !!t))
-    );
-
-    try {
-      const res = await fetch(`${API_BASE}/getCareerByQuestion`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          base_sessionid: baseCareer.session.sessionid,
-          division: baseCareer.session.division,
-          subdivision: baseCareer.session.subdivision,
-          skills,
-          education,
-          positives,
-          challenges,
-          exclude: dynamicExclude,
-          names: dynamicTopicExclude,
-        }),
-      });
-
-      const data = await res.json();
-      if (data?.success && data?.data && data.data.length > 0) {
-        const nextMatch: CareerData = data.data[0];
-        excludeList.current.push(nextMatch.session.sessionid);
-        excludedTopics.current.push(nextMatch.session.topic);
-        return nextMatch;
-      }
-    } catch (err) {
-      console.error('Category priority search error:', err);
+    const next = await fetchNextCareer(baseCareer, exclude, names);
+    if (next) {
+      excludeList.current.push(next.session.sessionid);
+      excludedTopics.current.push(next.session.topic);
     }
-
-    // Fallback: If tag search yields nothing, pull an unseen random career
-    try {
-      const fallbackRes = await fetch(`${API_BASE}/randomCareer`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          exclude: dynamicExclude,
-          names: dynamicTopicExclude,
-        }),
-      });
-      const fallbackData = await fallbackRes.json();
-      if (fallbackData?.success && fallbackData?.data && fallbackData.data.length > 0) {
-        const randomMatch: CareerData = fallbackData.data[0];
-        excludeList.current.push(randomMatch.session.sessionid);
-        excludedTopics.current.push(randomMatch.session.topic);
-        return randomMatch;
-      }
-    } catch (err) {
-      console.error('Random fallback failed:', err);
-    }
-
-    return null;
+    return next;
   };
 
   // 🔹 CLICK INTERACTION HANDLERS
-  const selectLeft = async () => {
-    if (!leftCareer) return;
+  const selectLeft = () => {
+    if (!leftCareer || busyRef.current) return;
     const nextCount = leftClickCount + 1;
     setLeftClickCount(nextCount);
     setSelectedSide('left');
@@ -270,15 +154,15 @@ function CompareCareersContent() {
     }
     lastSelected.current = 'left';
 
-    const newCareer = await getNextCareer(leftCareer);
-    if (newCareer) {
-      excludeList.current.push(newCareer.session.sessionid);
-      setRightCareer(newCareer);
-    }
+    runExclusive(async () => {
+      const newCareer = await getNextCareer(leftCareer);
+      if (newCareer) setRightCareer(newCareer);
+      else toast.error("Couldn't find another career right now. Please try again.");
+    });
   };
 
-  const selectRight = async () => {
-    if (!rightCareer) return;
+  const selectRight = () => {
+    if (!rightCareer || busyRef.current) return;
     const nextCount = rightClickCount + 1;
     setRightClickCount(nextCount);
     setSelectedSide('right');
@@ -294,11 +178,11 @@ function CompareCareersContent() {
     }
     lastSelected.current = 'right';
 
-    const newCareer = await getNextCareer(rightCareer);
-    if (newCareer) {
-      excludeList.current.push(newCareer.session.sessionid);
-      setLeftCareer(newCareer);
-    }
+    runExclusive(async () => {
+      const newCareer = await getNextCareer(rightCareer);
+      if (newCareer) setLeftCareer(newCareer);
+      else toast.error("Couldn't find another career right now. Please try again.");
+    });
   };
 
   const openCareer = (topic: string) => {
@@ -306,47 +190,37 @@ function CompareCareersContent() {
   };
 
   // 🔹 SKIP NEXT / NONE OF THE ABOVE BUTTON
-  const nextCareer = async () => {
+  const nextCareer = () => {
+    if (busyRef.current) return;
     setLeftClickCount(0);
     setRightClickCount(0);
     lastSelected.current = null;
     trackClick('none');
 
-    if (leftCareer && !excludeList.current.includes(leftCareer.session.sessionid)) {
-      excludeList.current.push(leftCareer.session.sessionid);
-    }
-    if (rightCareer && !excludeList.current.includes(rightCareer.session.sessionid)) {
-      excludeList.current.push(rightCareer.session.sessionid);
+    for (const c of [leftCareer, rightCareer]) {
+      const id = c?.session.sessionid;
+      if (id && id !== NOT_FOUND_ID && !excludeList.current.includes(id)) excludeList.current.push(id);
     }
 
-    try {
-      const res = await fetch(`${API_BASE}/randomCareer`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          exclude: excludeList.current,
-          names: [leftCareer?.session.topic, rightCareer?.session.topic].filter(Boolean),
-        }),
-      });
+    runExclusive(async () => {
+      try {
+        const pair = await fetchRandomPair(
+          excludeList.current,
+          [leftCareer?.session.topic, rightCareer?.session.topic].filter((t): t is string => !!t)
+        );
+        if (!pair) {
+          toast.error('Not enough careers available right now. Please try again.');
+          return;
+        }
 
-      const data = await res.json();
-      if (!data.success || !data.data || data.data.length < 2) {
-        toast.error('Not enough careers available right now. Please try again.');
-        return;
+        setLeftCareer(pair[0]);
+        setRightCareer(pair[1]);
+        excludeList.current = [...new Set([...excludeList.current, pair[0].session.sessionid, pair[1].session.sessionid])];
+      } catch (err) {
+        console.error(err);
+        toast.error("Couldn't load new careers. Please try again.");
       }
-
-      const initialLeft: CareerData = data.data[0];
-      const initialRight: CareerData = data.data[1];
-
-      setLeftCareer(initialLeft);
-      setRightCareer(initialRight);
-
-      excludeList.current.push(initialLeft.session.sessionid);
-      excludeList.current.push(initialRight.session.sessionid);
-      excludeList.current = [...new Set(excludeList.current)];
-    } catch (err) {
-      console.error(err);
-    }
+    });
   };
 
   return (
@@ -369,6 +243,9 @@ function CompareCareersContent() {
       onSelectRight={selectRight}
       onOpenCareer={openCareer}
       onNone={nextCareer}
+      loadError={loadError}
+      onRetry={loadInitial}
+      busy={busy}
     />
   );
 }

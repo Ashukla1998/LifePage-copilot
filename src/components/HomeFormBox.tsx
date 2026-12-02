@@ -3,7 +3,7 @@
 import React, { useEffect, forwardRef } from "react";
 import { ArrowRight, Lightbulb, Search, Sparkles } from "lucide-react";
 import { useTransitionRouter } from "@/components/PageTransition";
-import { API_BASE } from "@/lib/api";
+import { API_BASE, trackUserEvent } from "@/lib/api";
 
 interface UserEventBody {
   userid: string;
@@ -51,43 +51,24 @@ const HomeFormBox = forwardRef<HTMLInputElement, HomeFormBoxProps>(
       }
     }, []);
 
-    const updateUserEvent = async () => {
-      if (typeof window === "undefined") return;
-
+    // Fire-and-forget: navigation never waits on the tracking API (it used to, so a slow
+    // API made these buttons look dead)
+    const updateUserEvent = () => {
       const userid = sessionStorage.getItem("lp_userid");
       if (!userid) return;
-
-      const body: UserEventBody = {
-        userid,
-        end_time: new Date().toISOString(),
-      };
-
-      try {
-        const res = await fetch(
-          `${API_BASE}/update_user_event`,
-          {
-            method: "PUT",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(body),
-          }
-        );
-        const data = await res.json();
-        console.log("Session updated:", data);
-      } catch (err) {
-        console.error("API error:", err);
-      }
+      trackUserEvent({ userid, end_time: new Date().toISOString() });
     };
 
-    const handleExplore = async (e: React.FormEvent) => {
+    const handleExplore = (e: React.FormEvent) => {
       e.preventDefault();
       if (!careerInput.trim()) return;
 
-      await updateUserEvent();
+      updateUserEvent();
       router.push(`/compare?career=${encodeURIComponent(careerInput.trim())}`);
     };
 
-    const handleDiscovery = async () => {
-      await updateUserEvent();
+    const handleDiscovery = () => {
+      updateUserEvent();
       router.push("/career-duels");
     };
 

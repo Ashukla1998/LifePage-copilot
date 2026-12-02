@@ -98,6 +98,16 @@ export default function BalanceReportPage() {
           <span className="text-[#ffc000] font-medium">Balance Report</span>
         </div>
 
+        {/* The transactions below are placeholders (mockTransactions), not this user's account.
+            Remove this banner once the page loads real data. */}
+        <div
+          role="note"
+          className="mb-6 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-200"
+        >
+          <span className="font-semibold">Preview:</span> this page shows sample data. Your real balance
+          and transactions are coming soon.
+        </div>
+
         {/* Page Title & Actions */}
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-8">
           <div>

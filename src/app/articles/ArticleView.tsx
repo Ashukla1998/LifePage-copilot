@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
+import Link from "next/link";
 import { ArrowLeft, ArrowRight, Sparkles } from "lucide-react";
 import Navbar from "@/components/Navbar";
 import AdaptiveVideo from "@/components/AdaptiveVideo";
@@ -77,6 +78,8 @@ export default function ArticleView({ profileId, fieldOfStudy, topic, initialArt
   const [certificateUrl, setCertificateUrl] = useState("");
 
   const [isAiLoading, setIsAiLoading] = useState(isAi);
+  // Advisor story still loading in the browser (only when the server request failed)
+  const [isProfileLoading, setIsProfileLoading] = useState(!isAi && !!profileId && !initialArticle);
   const [countdown, setCountdown] = useState(AI_WAIT_SECONDS);
 
   const careerName = topic || lookedUpTopic || (isAi ? fieldOfStudy : "");
@@ -93,10 +96,12 @@ export default function ArticleView({ profileId, fieldOfStudy, topic, initialArt
 
     // Proxied through our own origin: the bucket has no CORS headers, which blocks the
     // crossOrigin <img> and the html2canvas download
-    const showAvatar = (avatarPath: string) => {
+    // `fresh`: the avatar was just (re)generated, so bust any cached copy. Otherwise keep the
+    // URL stable so browsers can cache it (a per-load ?v= used to re-download it every visit)
+    const showAvatar = (avatarPath: string, fresh = false) => {
       if (cancelled) return;
       const path = avatarPath.split("/").map(encodeURIComponent).join("/");
-      setProfileImageSrc(`/api/bucket-image/${path}?v=${Date.now()}`);
+      setProfileImageSrc(`/api/bucket-image/${path}${fresh ? `?v=${Date.now()}` : ""}`);
     };
 
     const post = (path: string, body: unknown) =>
@@ -152,16 +157,24 @@ export default function ArticleView({ profileId, fieldOfStudy, topic, initialArt
         if (!initialQuestions) setQuestions(profileQuestions);
       } catch (err) {
         console.error("Article load error:", err);
+      } finally {
+        if (!cancelled) setIsProfileLoading(false);
       }
     };
 
     const generateAvatar = (name: string) => {
+      // AI image generation is slow and costly: ask at most once per session per profile
+      // (reloads used to start a new generation each time)
+      const genKey = `lp_avatar_requested_${profileId}`;
+      if (sessionStorage.getItem(genKey)) return;
+      sessionStorage.setItem(genKey, "1");
+
       const prompt = `Create a high-quality 3D animated character illustration representing a professional ${name}...`;
       // The API responds only after the image is generated and saved, and returns the updated session row
       post("avatar", { careerName: name, prompt, session_id: profileId })
         .then((data) => {
           const avatarPath = data?.data?.[0]?.avatar;
-          if (data.success === 1 && avatarPath) showAvatar(avatarPath);
+          if (data.success === 1 && avatarPath) showAvatar(avatarPath, true);
           else console.error("Avatar generation failed:", data?.message, data?.error);
         })
         .catch((err) => console.error("Avatar API error:", err));
@@ -275,6 +288,8 @@ export default function ArticleView({ profileId, fieldOfStudy, topic, initialArt
   const activeContent = section?.content[step.item];
   const percent = Math.round(progressFraction(sections, step) * 100);
   const isFirstStep = step.section === 0 && step.item === 0;
+  // Nothing to show: missing/invalid link, or the article couldn't be loaded or generated
+  const articleUnavailable = sections.length === 0 && !isAiLoading && !isProfileLoading;
 
   const videoUrl = resolveVideoUrl(videofile, profileId);
   const dashUrl = dashManifestUrl(videofile, profileId);
@@ -295,7 +310,29 @@ export default function ArticleView({ profileId, fieldOfStudy, topic, initialArt
           />
 
           <section className="box-border rounded-3xl border border-gray-100 bg-white p-5 shadow-[0_10px_30px_-14px_rgba(15,23,42,0.18)] sm:p-8">
-            {!certificateUrl ? (
+            {articleUnavailable ? (
+              <div role="alert" className="flex flex-col items-center gap-3 py-16 text-center">
+                <p className="text-lg font-bold text-gray-900">This career story isn&apos;t available right now</p>
+                <p className="max-w-md text-sm text-gray-500">
+                  The link may be incorrect, or we couldn&apos;t load it. Please try again in a moment or explore other careers.
+                </p>
+                <div className="mt-2 flex flex-wrap justify-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => window.location.reload()}
+                    className="rounded-full border border-gray-200 bg-white px-5 py-2.5 text-sm font-semibold text-gray-700 shadow-sm transition hover:border-gray-900"
+                  >
+                    Try again
+                  </button>
+                  <Link
+                    href="/learning-from-others"
+                    className="rounded-full bg-[#C9822B] px-5 py-2.5 text-sm font-semibold text-white shadow-md transition hover:bg-[#b4721f]"
+                  >
+                    Explore careers
+                  </Link>
+                </div>
+              </div>
+            ) : !certificateUrl ? (
               <div>
                 {isAiLoading && (
                   <div

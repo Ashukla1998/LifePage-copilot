@@ -1,4 +1,4 @@
-import { API_BASE } from "@/lib/api";
+import { API_BASE, API_TIMEOUT_MS } from "@/lib/api";
 import type { QuestionDetail } from "@/lib/articles";
 
 // Advisor-article requests, used by the server page (first render, metadata) and as a client fallback
@@ -14,6 +14,8 @@ async function postJson(path: string, body: unknown, init?: RequestInit) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
     ...init,
+    // The article page renders on the server: without a limit, a stalled backend stalls the page
+    signal: init?.signal ?? AbortSignal.timeout(API_TIMEOUT_MS),
   });
   if (!res.ok) throw new Error(`${path} failed with ${res.status}`);
   return res.json();

@@ -13,6 +13,7 @@ import {
 import 'react-international-phone/style.css';
 import Navbar from '../../components/Navbar';
 import { useAuth } from '../context/AuthContext';
+import { extractLoginUser } from '@/lib/loginUser';
 import { toast } from 'sonner';
 import { GrClose } from "react-icons/gr";
 
@@ -133,14 +134,21 @@ function LoginContent() {
 
       const data = await res.json();
 
-      if (data.success === 1) {
-        login(data.data || data.user);
+      // Only accept a real user (object or one-row array with a memberid)
+      const userData = extractLoginUser(data);
+
+      if (userData) {
+        login(userData);
         toast.success('Login successful! Redirecting...');
 
         // Delay navigation briefly so user sees the toast, or let it persist via RootLayout
         setTimeout(() => {
           router.push(redirectTo);
         }, 800);
+      } else if (data.success === 1) {
+        // Success without a usable user record: don't store a broken session
+        console.error('Login response missing user data:', data);
+        toast.error('Login failed: unexpected response. Please try again.');
       } else {
         const msg = data.message || 'Login failed! Please check your credentials.';
         toast.error(msg);
@@ -347,12 +355,9 @@ function LoginContent() {
 
             <p className="text-xs text-gray-800 font-medium mt-1">
               Don&apos;t have an account?{' '}
-              <Link
-                href="/register"
-                className="font-bold text-black hover:underline"
-              >
-                Create Account
-              </Link>
+              {/* /register doesn't exist yet (it was a 404); swap back to a Link once it does */}
+              <span className="font-bold text-black">Create Account</span>{' '}
+              <span className="text-gray-500">(coming soon)</span>
             </p>
           </div>
         </div>

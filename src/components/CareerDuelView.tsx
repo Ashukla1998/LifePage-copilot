@@ -31,6 +31,8 @@ export interface DuelSession {
   thumbfile?: string;
   avatar?: string;
   fieldOfStudy?: string;
+  /** Local image overriding the bucket thumbnail (e.g. the "career not found" placeholder) */
+  image?: string;
 }
 
 export interface CareerData {
@@ -58,6 +60,11 @@ interface CareerDuelViewProps {
   onSelectRight: () => void;
   onOpenCareer: (topic: string) => void;
   onNone: () => void;
+  /** Set when the careers couldn't be loaded; replaces the loading cards with a retry message */
+  loadError?: string | null;
+  onRetry?: () => void;
+  /** True while a pick/next request is in flight; cards and buttons ignore clicks */
+  busy?: boolean;
 }
 
 // Shared layout for Career Duels and Compare: two career cards, a VS divider and "None of the Above"
@@ -74,6 +81,9 @@ export default function CareerDuelView({
   onSelectRight,
   onOpenCareer,
   onNone,
+  loadError = null,
+  onRetry,
+  busy = false,
 }: CareerDuelViewProps) {
   // The card columns act as buttons (they contain the Learn More button, so they can't be <button>s)
   const onCardKeyDown = (e: React.KeyboardEvent<HTMLDivElement>, select: () => void) => {
@@ -148,9 +158,11 @@ export default function CareerDuelView({
 
     const { session, questions } = career;
 
-    const img = session.thumbfile
-      ? `https://storage.googleapis.com/lifepage-video-android/${session.sessionid}/${session.thumbfile}`
-      : 'https://www.lifepage.in/support/NoCareer.png';
+    const img = session.image
+      ? session.image
+      : session.thumbfile
+        ? `https://storage.googleapis.com/lifepage-video-android/${session.sessionid}/${session.thumbfile}`
+        : 'https://www.lifepage.in/support/NoCareer.png';
 
     return (
       <div
@@ -247,8 +259,33 @@ export default function CareerDuelView({
           </p>
           {headerExtra}
 
+          {/* Load failure: explain + retry instead of loading cards that never finish */}
+          {loadError && (
+            <div
+              role="alert"
+              className="mt-8 flex w-full max-w-md flex-col items-center gap-3 rounded-2xl border border-rose-100 bg-white p-6 text-center shadow-sm"
+            >
+              <TriangleAlert className="h-8 w-8 text-rose-500" />
+              <p className="text-sm font-medium text-gray-700">{loadError}</p>
+              {onRetry && (
+                <button
+                  type="button"
+                  onClick={onRetry}
+                  className="inline-flex items-center gap-2 rounded-full bg-[#C9822B] px-5 py-2.5 text-sm font-semibold text-white shadow-md transition hover:bg-[#b4721f]"
+                >
+                  <RefreshCw className="h-4 w-4" />
+                  Try again
+                </button>
+              )}
+            </div>
+          )}
+
           {/* Duel */}
-          <div className="mt-8 grid w-full grid-cols-1 items-start gap-4 md:grid-cols-[1fr_auto_1fr] md:gap-6">
+          {!loadError && (
+          <div
+            aria-busy={busy}
+            className={`mt-8 grid w-full transition-opacity ${busy ? "pointer-events-none opacity-80" : ""} grid-cols-1 items-start gap-4 md:grid-cols-[1fr_auto_1fr] md:gap-6`}
+          >
             {/* LEFT COLUMN */}
             <div
               role="button"
@@ -286,11 +323,15 @@ export default function CareerDuelView({
               {renderLearnMore(rightClickCount, rightCareer, selectedSide === 'right')}
             </div>
           </div>
+          )}
 
           {/* None of the Above Button */}
+          {!loadError && (
           <div className="mt-6 flex flex-col items-center gap-2 pb-6">
             <button
-              className="group inline-flex items-center gap-2 rounded-full border border-gray-200 bg-white px-6 py-2.5 text-sm font-semibold text-gray-800 shadow-sm transition hover:-translate-y-0.5 hover:border-gray-900 hover:bg-gray-900 hover:text-white hover:shadow-md active:scale-95"
+              type="button"
+              disabled={busy}
+              className="group inline-flex disabled:cursor-wait disabled:opacity-60 items-center gap-2 rounded-full border border-gray-200 bg-white px-6 py-2.5 text-sm font-semibold text-gray-800 shadow-sm transition hover:-translate-y-0.5 hover:border-gray-900 hover:bg-gray-900 hover:text-white hover:shadow-md active:scale-95"
               onClick={onNone}
             >
               <RefreshCw className="h-4 w-4 transition-transform duration-500 group-hover:rotate-180" />
@@ -298,6 +339,7 @@ export default function CareerDuelView({
             </button>
             <span className="text-xs text-gray-400">Show me two different careers</span>
           </div>
+          )}
         </div>
       </main>
     </div>
