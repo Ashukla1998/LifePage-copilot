@@ -1,8 +1,9 @@
 'use client';
 
-import React, { useState, useRef, Suspense } from 'react';
-import Image from 'next/image';
+import React, { useState, useRef, useEffect, Suspense } from 'react';
 import Link from 'next/link';
+import { ArrowRight, Compass, Eye, EyeOff, KeyRound, LogIn, X } from 'lucide-react';
+import { jakarta } from '@/lib/fonts';
 import { useSearchParams } from 'next/navigation';
 import { useTransitionRouter } from '@/components/PageTransition';
 import {
@@ -15,7 +16,12 @@ import Navbar from '../../components/Navbar';
 import { useAuth } from '../context/AuthContext';
 import { extractLoginUser } from '@/lib/loginUser';
 import { toast } from 'sonner';
-import { GrClose } from "react-icons/gr";
+
+// Shared look for the phone fields, matching the site's rounded, amber-focus inputs
+const PHONE_INPUT_CLASS =
+  '!h-12 !w-full !rounded-r-xl !border !border-gray-200 !bg-white !px-3 !text-sm !text-gray-900 !outline-none !transition focus:!border-[#C9822B] focus:!ring-4 focus:!ring-amber-100';
+const PHONE_COUNTRY_BUTTON_CLASS =
+  '!h-12 !rounded-l-xl !border !border-r-0 !border-gray-200 !bg-white !px-3';
 
 function LoginContent() {
   const router = useTransitionRouter();
@@ -212,10 +218,10 @@ function LoginContent() {
       }
     } catch (err) {
       console.error('Forgot PIN error:', err);
-      // Fallback demo response if endpoint isn't connected yet
+      // Don't claim success when the request failed (this used to show a fake "sent" message)
       setForgotMessage({
-        type: 'success',
-        text: 'If this number is registered, reset instructions have been sent.',
+        type: 'error',
+        text: "We couldn't reach the server. Please check your connection and try again.",
       });
     } finally {
       setForgotLoading(false);
@@ -228,80 +234,79 @@ function LoginContent() {
     setForgotMessage(null);
   };
 
+  // Forgot PIN modal: close on Escape, lock page scroll while open
+  useEffect(() => {
+    if (!isForgotModalOpen) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsForgotModalOpen(false);
+        setForgotPhone('');
+        setForgotMessage(null);
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [isForgotModalOpen]);
+
   return (
-    <div className="h-dvh w-full bg-gray-50 flex flex-col overflow-hidden relative">
-      {/* 🔹 Sticky Top Navbar */}
+    <div className="flex w-full flex-1 flex-col bg-[linear-gradient(180deg,#f4f7fb_0%,#f8f9fb_55%,#fbf8f4_100%)]">
       <Navbar />
 
-      {/* 🔹 Scrollable Content Area */}
-      <main className="flex-1 w-full overflow-y-auto px-4 py-8 sm:py-12 flex items-center justify-center">
-        <div className="w-full max-w-105 bg-[#ffc000] border-2 border-black rounded-lg p-5 sm:p-7 text-center shadow-lg box-border my-auto">
-          {/* Logo / Header */}
-          <div className="flex flex-col items-center mb-5 sm:mb-6">
-            <Image
-              src="/icon.png"
-              alt="Logo"
-              width={120}
-              height={35}
-              priority
-              className="h-8 w-auto mb-2"
-            />
-            <h2 className="text-lg sm:text-xl font-bold text-gray-900 leading-tight">
-              Welcome Back!
-            </h2>
-            <p className="text-xs text-gray-800 mt-1 font-medium">
+      <main className={`flex w-full flex-1 items-center justify-center px-4 py-10 sm:py-16 ${jakarta.className}`}>
+        <div className="w-full max-w-md rounded-3xl border border-gray-100 bg-white p-6 shadow-[0_12px_40px_-12px_rgba(15,23,42,0.15)] sm:p-8">
+          {/* Header */}
+          <div className="flex flex-col items-center text-center">
+            <span className="flex h-14 w-14 items-center justify-center rounded-full bg-[#fdf0dc] text-[#C9822B]">
+              <LogIn className="h-6 w-6" />
+            </span>
+            <h1 className="mt-4 text-2xl font-extrabold tracking-[-0.015em] text-[#111827]">
+              Welcome <span className="text-[#C9822B]">back</span>!
+            </h1>
+            <p className="mt-1.5 text-sm text-gray-500">
               Sign in with your mobile number and 4-digit PIN
             </p>
           </div>
 
           {/* Login Form */}
-          <form onSubmit={handleLogin} className="flex flex-col gap-4 text-left">
+          <form onSubmit={handleLogin} className="mt-7 flex flex-col gap-5 text-left">
             {/* International Phone Input */}
             <div>
-              <label className="block text-xs font-bold text-gray-900 mb-1">
-                Mobile Number
-              </label>
-              <div className="phone-input-custom">
-                <PhoneInput
-                  defaultCountry="in"
-                  value={phone}
-                  onChange={(phoneValue) => setPhone(phoneValue)}
-                  className="w-full flex"
-                  inputClassName="!w-full !rounded-r-sm !border !border-black/30 !bg-white !p-2.5 !text-xs sm:!text-sm !text-gray-900 !shadow-[inset_0_1px_3px_rgba(0,0,0,0.15)] !outline-none focus:!border-blue-600 !transition !h-[38px]"
-                  countrySelectorStyleProps={{
-                    buttonClassName:
-                      '!rounded-l-sm !border !border-r-0 !border-black/30 !bg-white !px-2.5 !h-[38px] !shadow-[inset_0_1px_3px_rgba(0,0,0,0.15)]',
-                  }}
-                />
-              </div>
+              <label className="mb-1.5 block text-sm font-semibold text-gray-900">Mobile Number</label>
+              <PhoneInput
+                defaultCountry="in"
+                value={phone}
+                onChange={(phoneValue) => setPhone(phoneValue)}
+                className="flex w-full"
+                inputClassName={PHONE_INPUT_CLASS}
+                inputProps={{ 'aria-label': 'Mobile number', autoComplete: 'tel' }}
+                countrySelectorStyleProps={{ buttonClassName: PHONE_COUNTRY_BUTTON_CLASS }}
+              />
             </div>
 
             {/* 4-Box PIN Input */}
             <div>
-              <div className="flex justify-between items-center mb-1.5">
-                <label className="text-xs font-bold text-gray-900">
+              <div className="mb-1.5 flex items-center justify-between">
+                <label id="pin-label" className="text-sm font-semibold text-gray-900">
                   4-Digit PIN
                 </label>
-                <div className="flex items-center gap-2.5">
-                  <button
-                    type="button"
-                    onClick={() => setShowPin((prev) => !prev)}
-                    className="text-[11px] font-bold text-gray-800 hover:text-black transition"
-                  >
-                    {showPin ? 'HIDE' : 'SHOW'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setIsForgotModalOpen(true)}
-                    className="text-[11px] font-semibold text-gray-800 hover:text-black hover:underline cursor-pointer"
-                  >
-                    Forgot PIN?
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowPin((prev) => !prev)}
+                  aria-pressed={showPin}
+                  className="inline-flex items-center gap-1 rounded-full px-2 py-1 text-xs font-semibold text-gray-500 transition hover:bg-gray-100 hover:text-gray-900"
+                >
+                  {showPin ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                  {showPin ? 'Hide' : 'Show'}
+                </button>
               </div>
 
               {/* 4 Separate Pin Digit Boxes */}
-              <div className="flex justify-center gap-2.5 sm:gap-3">
+              <div role="group" aria-labelledby="pin-label" className="flex justify-between gap-3">
                 {pinDigits.map((digit, index) => (
                   <input
                     key={index}
@@ -312,124 +317,148 @@ function LoginContent() {
                     inputMode="numeric"
                     pattern="[0-9]*"
                     maxLength={1}
+                    autoComplete={index === 0 ? 'one-time-code' : 'off'}
+                    aria-label={`PIN digit ${index + 1}`}
                     value={digit}
                     onChange={(e) => handlePinDigitChange(index, e.target.value)}
                     onKeyDown={(e) => handlePinKeyDown(index, e)}
                     onPaste={handlePinPaste}
-                    className="w-10 h-10 sm:w-11 sm:h-11 rounded-sm border-2 border-black/30 bg-white text-center text-base sm:text-lg font-bold text-gray-900 shadow-[inset_0_1px_3px_rgba(0,0,0,0.15)] outline-none focus:border-blue-600 transition"
+                    className={`h-14 w-full min-w-0 rounded-xl border bg-white text-center text-xl font-bold text-gray-900 outline-none transition focus:border-[#C9822B] focus:ring-4 focus:ring-amber-100 ${
+                      digit ? 'border-[#C9822B]/60 bg-[#fffaf3]' : 'border-gray-200'
+                    }`}
                   />
                 ))}
               </div>
+
+              <div className="mt-2 text-right">
+                <button
+                  type="button"
+                  onClick={() => setIsForgotModalOpen(true)}
+                  className="text-xs font-semibold text-[#C9822B] transition hover:text-[#b4721f] hover:underline"
+                >
+                  Forgot PIN?
+                </button>
+              </div>
             </div>
 
-            {/* Compact Centered Submit Button */}
-            <div className="flex justify-center mt-1">
-              <button
-                type="submit"
-                disabled={isLoading}
-                className="w-full sm:w-[60%] inline-flex items-center justify-center gap-2 rounded bg-[#2196f3] px-5 py-2.5 text-xs sm:text-sm font-bold text-white shadow-md transition hover:-translate-y-0.5 hover:bg-[#1e88e5] active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed"
-              >
-                {isLoading ? 'Signing In...' : 'Sign In'}
-              </button>
-            </div>
+            <button
+              type="submit"
+              disabled={isLoading}
+              className="group flex w-full items-center justify-center gap-2 rounded-full bg-orange-500 px-6 py-3.5 text-sm font-semibold text-white shadow-md transition hover:-translate-y-0.5 hover:bg-orange-600 hover:shadow-lg disabled:pointer-events-none disabled:opacity-60"
+            >
+              {isLoading ? (
+                <>
+                  <span className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
+                  Signing in…
+                </>
+              ) : (
+                <>
+                  Sign In
+                  <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
+                </>
+              )}
+            </button>
           </form>
 
           {/* Divider */}
-          <div className="relative my-4 sm:my-5">
-            <hr className="border-black/20" />
-            <div className="absolute inset-0 flex items-center justify-center">
-              <span className="bg-[#ffc000] px-2.5 text-[11px] font-bold text-gray-700">
-                OR
-              </span>
-            </div>
+          <div className="my-6 flex items-center gap-3 text-xs font-medium text-gray-400">
+            <span className="h-px flex-1 bg-gray-200" />
+            or
+            <span className="h-px flex-1 bg-gray-200" />
           </div>
 
-          {/* Compact Centered Explore Button & Links */}
-          <div className="flex flex-col items-center gap-2.5">
-            <Link
-              href="/"
-              className="w-full sm:w-[60%] inline-flex items-center justify-center gap-2 rounded bg-[#363636] px-5 py-2.5 text-xs font-bold text-white shadow-md transition hover:-translate-y-0.5 hover:bg-black active:scale-[0.98]"
-            >
-              Explore Without Account
-            </Link>
+          <Link
+            href="/"
+            className="flex w-full items-center justify-center gap-2 rounded-full border border-gray-200 bg-white px-6 py-3 text-sm font-semibold text-gray-800 shadow-sm transition hover:border-gray-900 hover:bg-gray-900 hover:text-white"
+          >
+            <Compass className="h-4 w-4" />
+            Explore Without Account
+          </Link>
 
-            <p className="text-xs text-gray-800 font-medium mt-1">
-              Don&apos;t have an account?{' '}
-              {/* /register doesn't exist yet (it was a 404); swap back to a Link once it does */}
-              <span className="font-bold text-black">Create Account</span>{' '}
-              <span className="text-gray-500">(coming soon)</span>
-            </p>
-          </div>
+          <p className="mt-5 text-center text-xs text-gray-500">
+            Don&apos;t have an account?{' '}
+            {/* /register doesn't exist yet (it was a 404); swap back to a Link once it does */}
+            <span className="font-semibold text-gray-900">Create Account</span>{' '}
+            <span className="rounded-full bg-[#fdf0dc] px-2 py-0.5 text-[10px] font-semibold text-[#C9822B]">
+              Coming soon
+            </span>
+          </p>
         </div>
       </main>
 
       {/* 🔹 Forgot PIN Modal */}
       {isForgotModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs px-4">
-          <div className="relative w-full max-w-sm rounded-lg border-2 border-black bg-white p-6 shadow-2xl">
-            {/* Close 'X' Button */}
+        <div
+          className={`fixed inset-0 z-[100] flex items-end justify-center bg-black/60 backdrop-blur-sm sm:items-center sm:p-6 ${jakarta.className}`}
+          onClick={closeForgotModal}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="forgot-pin-title"
+            onClick={(e) => e.stopPropagation()}
+            className="relative w-full max-w-sm rounded-t-3xl bg-white p-6 shadow-2xl sm:rounded-3xl sm:p-7"
+          >
             <button
               type="button"
               onClick={closeForgotModal}
-              className="absolute top-3 right-3 text-gray-500 hover:text-black text-lg font-bold w-7 h-7 flex items-center justify-center rounded-full hover:bg-gray-100 transition"
-              aria-label="Close modal"
+              aria-label="Close"
+              className="absolute top-3 right-3 flex h-9 w-9 items-center justify-center rounded-full text-gray-400 transition hover:bg-gray-100 hover:text-gray-700"
             >
-              <GrClose />
+              <X className="h-5 w-5" />
             </button>
 
-            <h3 className="text-base sm:text-lg font-bold text-gray-900 text-center">
+            <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[#fdf0dc] text-[#C9822B]">
+              <KeyRound className="h-5 w-5" />
+            </span>
+            <h2 id="forgot-pin-title" className="mt-3 text-center text-lg font-bold text-gray-900">
               Forgot PIN
-            </h3>
-            <p className="text-xs text-gray-600 text-center mt-1 mb-4">
+            </h2>
+            <p className="mt-1 mb-5 text-center text-sm text-gray-500">
               Enter your registered mobile number to receive your PIN reset instructions.
             </p>
 
-            {/* Notification alert within modal */}
             {forgotMessage && (
               <div
-                className={`mb-4 rounded-sm border p-2 text-xs font-semibold text-center ${forgotMessage.type === 'error'
-                    ? 'border-red-700 bg-red-100 text-red-800'
-                    : 'border-green-700 bg-green-100 text-green-800'
-                  }`}
+                role={forgotMessage.type === 'error' ? 'alert' : 'status'}
+                className={`mb-4 rounded-xl border px-3 py-2.5 text-center text-xs font-semibold ${
+                  forgotMessage.type === 'error'
+                    ? 'border-rose-200 bg-rose-50 text-rose-700'
+                    : 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                }`}
               >
                 {forgotMessage.text}
               </div>
             )}
 
-            <form onSubmit={handleForgotPinSubmit} className="flex flex-col gap-4 text-left">
+            <form onSubmit={handleForgotPinSubmit} className="flex flex-col gap-5 text-left">
               <div>
-                <label className="block text-xs font-bold text-gray-900 mb-1">
-                  Mobile Number
-                </label>
-                <div className="phone-input-custom">
-                  <PhoneInput
-                    defaultCountry="in"
-                    value={forgotPhone}
-                    onChange={(phoneValue) => setForgotPhone(phoneValue)}
-                    className="w-full flex"
-                    inputClassName="!w-full !rounded-r-sm !border !border-black/30 !bg-white !p-2.5 !text-xs sm:!text-sm !text-gray-900 !shadow-[inset_0_1px_3px_rgba(0,0,0,0.15)] !outline-none focus:!border-blue-600 !transition !h-[38px]"
-                    countrySelectorStyleProps={{
-                      buttonClassName:
-                        '!rounded-l-sm !border !border-r-0 !border-black/30 !bg-white !px-2.5 !h-[38px] !shadow-[inset_0_1px_3px_rgba(0,0,0,0.15)]',
-                    }}
-                  />
-                </div>
+                <label className="mb-1.5 block text-sm font-semibold text-gray-900">Mobile Number</label>
+                <PhoneInput
+                  defaultCountry="in"
+                  value={forgotPhone}
+                  onChange={(phoneValue) => setForgotPhone(phoneValue)}
+                  className="flex w-full"
+                  inputClassName={PHONE_INPUT_CLASS}
+                  inputProps={{ 'aria-label': 'Registered mobile number', autoComplete: 'tel' }}
+                  countrySelectorStyleProps={{ buttonClassName: PHONE_COUNTRY_BUTTON_CLASS }}
+                />
               </div>
 
-              <div className="flex gap-2 mt-1">
+              <div className="flex gap-3">
                 <button
                   type="button"
                   onClick={closeForgotModal}
-                  className="flex-1 rounded bg-gray-200 px-4 py-2 text-xs font-bold text-gray-800 hover:bg-gray-300 transition"
+                  className="flex-1 rounded-full border border-gray-200 bg-white px-4 py-2.5 text-sm font-semibold text-gray-700 transition hover:border-gray-900"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={forgotLoading}
-                  className="flex-1 rounded bg-[#2196f3] px-4 py-2 text-xs font-bold text-white hover:bg-[#1e88e5] transition disabled:opacity-60"
+                  className="flex-1 rounded-full bg-orange-500 px-4 py-2.5 text-sm font-semibold text-white shadow-md transition hover:bg-orange-600 disabled:opacity-60"
                 >
-                  {forgotLoading ? 'Sending...' : 'Send PIN / OTP'}
+                  {forgotLoading ? 'Sending…' : 'Send PIN'}
                 </button>
               </div>
             </form>
@@ -451,8 +480,9 @@ export default function LoginPage() {
   return (
     <Suspense
       fallback={
-        <div className="flex justify-center items-center min-h-screen font-sans">
-          Loading...
+        <div className="flex min-h-screen items-center justify-center gap-3 bg-[#f6f8fb] text-sm font-medium text-gray-500">
+          <span className="h-5 w-5 animate-spin rounded-full border-2 border-[#C9822B] border-t-transparent" />
+          Loading…
         </div>
       }
     >

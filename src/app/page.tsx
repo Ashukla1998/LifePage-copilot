@@ -60,10 +60,11 @@ export default function Home() {
       <Navbar />
 
       <main className={`flex-1 w-full ${jakarta.className}`}>
-        <section className="mx-auto flex max-w-5xl flex-col items-center px-4 pt-6 pb-10 text-center sm:px-6 sm:pt-12 sm:pb-14">
+        {/* Same space above and below the cards (and equal to the side gutter on phones/tablets) */}
+        <section className="mx-auto flex max-w-5xl flex-col items-center p-4 text-center sm:p-6 lg:py-10">
 
           {/* Cards */}
-          <div className="mt-2 grid w-full gap-5 text-left sm:mt-10 sm:gap-6 md:grid-cols-2">
+          <div className="grid w-full gap-5 text-left sm:gap-6 md:grid-cols-2">
             {cards.map(({ href, icon: Icon, title, description, cta, ctaColor, image, alt, videoSession, comingSoon }, index) => {
               const ctaClassName = `group mt-auto flex w-full items-center justify-center gap-2 rounded-full px-5 py-3 text-sm font-semibold text-white shadow-md transition sm:px-6 ${ctaColor ?? "bg-[#111827] hover:bg-[#1f2937]"}`;
               const ctaContent = (

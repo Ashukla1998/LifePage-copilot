@@ -1,6 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
+import { useAuth } from "../context/AuthContext";
+import { useTransitionRouter } from "@/components/PageTransition";
+import PersonaliseModal from "./components/PersonaliseModal";
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowLeft, ArrowRight, Sparkles } from "lucide-react";
@@ -53,6 +57,29 @@ interface ArticleViewProps {
 const DEFAULT_TITLE = "Deep dive into Your Career";
 const AI_WAIT_SECONDS = 40;
 
+// Certificate name used when we don't know the user's name
+const DEFAULT_CERT_NAME = "Career Seeker";
+// A calculated result kept across the login round-trip from the "Personalise" modal
+const PENDING_CERT_KEY = "lp_pending_certificate";
+
+interface PendingCertificate {
+  url: string;
+  score: number;
+}
+interface StoredPendingCertificate extends PendingCertificate {
+  /** Article page (path + query) the result belongs to */
+  page: string;
+}
+
+/** Puts the logged-in user's name on a certificate made before they logged in */
+function personaliseCertificateUrl(url: string, name: string | undefined): string {
+  if (!name?.trim()) return url;
+  const [path, query = ""] = url.split("?");
+  const params = new URLSearchParams(query);
+  if (!params.get("name") || params.get("name") === DEFAULT_CERT_NAME) params.set("name", name.trim());
+  return `${path}?${params.toString()}`;
+}
+
 // The page remounts this component (via `key`) whenever the article in the URL changes,
 // so every piece of state below belongs to a single article.
 export default function ArticleView({ profileId, fieldOfStudy, topic, initialArticle, initialQuestions }: ArticleViewProps) {
@@ -76,6 +103,10 @@ export default function ArticleView({ profileId, fieldOfStudy, topic, initialArt
   const [savedName, setSavedName] = useState("");
   const [dreamIndexScore, setDreamIndexScore] = useState<number | null>(null);
   const [certificateUrl, setCertificateUrl] = useState("");
+  // Result waiting behind the "Personalise this career" modal (logged-out users)
+  const [pendingCertificate, setPendingCertificate] = useState<PendingCertificate | null>(null);
+  const { isLoggedIn, isAuthReady, user } = useAuth();
+  const router = useTransitionRouter();
 
   const [isAiLoading, setIsAiLoading] = useState(isAi);
   // Advisor story still loading in the browser (only when the server request failed)
@@ -271,18 +302,58 @@ export default function ArticleView({ profileId, fieldOfStudy, topic, initialArt
       updateAvatarType();
 
       const params = new URLSearchParams({
-        name: savedName || "Career Seeker",
+        name: savedName || user?.name || DEFAULT_CERT_NAME,
         career: careerName,
         score: `${score}%`,
         image: profileImageSrc.split("?")[0],
         profileid: profileId,
         fieldOfStudy: isAi ? fieldOfStudy : "",
       });
-      setCertificateUrl(`/certificate?${params.toString()}`);
+      const url = `/certificate?${params.toString()}`;
+
+      // Logged-out users are first invited to log in and personalise the certificate
+      if (isLoggedIn) setCertificateUrl(url);
+      else setPendingCertificate({ url, score });
     } catch (err) {
       console.error("Calculation Error", err);
+      toast.error("Couldn't calculate your score. Please try again.");
     }
   };
+
+  // 🔹 Personalise modal actions
+  const personaliseWithLogin = () => {
+    if (!pendingCertificate) return;
+    // Keep the result so it can be shown (with the user's name) when they come back
+    const pageUrl = window.location.pathname + window.location.search;
+    sessionStorage.setItem(
+      PENDING_CERT_KEY,
+      JSON.stringify({ page: pageUrl, ...pendingCertificate } satisfies StoredPendingCertificate)
+    );
+    router.push(`/login?redirect=${encodeURIComponent(pageUrl)}`);
+  };
+
+  const skipPersonalise = useCallback(() => {
+    if (pendingCertificate) setCertificateUrl(pendingCertificate.url);
+    setPendingCertificate(null);
+  }, [pendingCertificate]);
+
+  // 🔹 Back from login: show the saved result, now with the user's name
+  useEffect(() => {
+    if (!isAuthReady || !isLoggedIn) return;
+    let stored: StoredPendingCertificate | null = null;
+    try {
+      stored = JSON.parse(sessionStorage.getItem(PENDING_CERT_KEY) || "null");
+    } catch {
+      stored = null;
+    }
+    if (!stored || stored.page !== window.location.pathname + window.location.search) return;
+
+    sessionStorage.removeItem(PENDING_CERT_KEY);
+    // Restoring a result saved before the login redirect (session storage is external state)
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setDreamIndexScore(stored.score);
+    setCertificateUrl(personaliseCertificateUrl(stored.url, user?.name));
+  }, [isAuthReady, isLoggedIn, user?.name]);
 
   const section = sections[step.section];
   const activeContent = section?.content[step.item];
@@ -474,6 +545,15 @@ export default function ArticleView({ profileId, fieldOfStudy, topic, initialArt
           </section>
         </div>
       </main>
+
+      {pendingCertificate && (
+        <PersonaliseModal
+          careerName={careerName}
+          score={pendingCertificate.score}
+          onLogin={personaliseWithLogin}
+          onSkip={skipPersonalise}
+        />
+      )}
     </div>
   );
 }
