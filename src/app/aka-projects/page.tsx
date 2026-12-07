@@ -335,6 +335,7 @@ import { AkaProjects } from './types';
 import AddProjectModal, { AkaProjectsPayload } from './components/AddProject';
 import EditProjectModal, { AkaProjectsEditFormData } from './components/EditProjectModal';
 import StatusModal from './components/StatusModal';
+import { diffGalleryImages, formatEndYear, formatIndianNumber } from './constants';
 
 interface SliderOrderItem {
   projectid: number;
@@ -463,6 +464,12 @@ export default function AkaProjectsPage() {
         show_in_slider: formData.show_in_slider,
         cover: base64Cover,
         new_images: processedGalleryImages,
+        // Without these the backend only ever adds images: deleted ones came back after saving,
+        // and edits to an existing image's order/caption were lost
+        ...diffGalleryImages(
+          projects.find((p) => p.projectid === projectid)?.project_images ?? [],
+          formData.project_images || []
+        ),
       };
 
       const res = await fetch('https://www.lifepage.in/n/api/EditProject', {
@@ -482,6 +489,18 @@ export default function AkaProjectsPage() {
         );
         setIsEditModalOpen(false);
         setSelectedProject(null);
+
+        // The update response may not include project_images, so merging it kept the old
+        // gallery in the list (a deleted image reappeared on the next edit). Reload the real list.
+        try {
+          const refreshed = await fetch('https://www.lifepage.in/n/api/GetProjects', { cache: 'no-store' });
+          const list = await refreshed.json();
+          if (list?.success === 1 && list.data) {
+            setprojects(Array.isArray(list.data) ? list.data : [list.data]);
+          }
+        } catch (refreshErr) {
+          console.error('Could not refresh projects after update:', refreshErr);
+        }
       } else {
         alert(result.message || 'Failed to update project');
         throw new Error(result.message || 'Failed to update project');
@@ -676,13 +695,13 @@ export default function AkaProjectsPage() {
 
                       {/* Size */}
                       <td className="px-6 py-4">
-                        <div className="text-slate-800 font-medium text-sm">{project.size || 'N/A'}</div>
+                        <div className="text-slate-800 font-medium text-sm">{formatIndianNumber(project.size) || 'N/A'}</div>
                       </td>
 
                       {/* Buildup */}
                       <td className="px-6 py-4">
                         <div className="text-slate-800 font-medium text-sm">
-                          {project.buildup || 'N/A'}
+                          {formatIndianNumber(project.buildup) || 'N/A'}
                         </div>
                       </td>
 
@@ -703,7 +722,7 @@ export default function AkaProjectsPage() {
                       {/* End Year */}
                       <td className="px-6 py-4">
                         <div className="text-slate-800 font-medium text-sm">
-                          {project.end_year || 'N/A'}
+                          {formatEndYear(project.end_year) || 'N/A'}
                         </div>
                       </td>
 
