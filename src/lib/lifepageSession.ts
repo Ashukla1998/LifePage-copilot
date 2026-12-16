@@ -2,6 +2,7 @@
 // `$_SESSION['secret']`. The LifePage API hands out its token as a `secret` cookie at
 // login; we keep it in an HttpOnly cookie on our own domain (browser JS never sees it)
 // and forward it to protected APIs exactly like the PHP pages do.
+import { createHmac, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
 
 export const LIFEPAGE_BASE = "https://www.lifepage.in";
@@ -38,7 +39,57 @@ export async function saveSecret(secret: string, scope: SessionScope = "main") {
 }
 
 export async function clearSecret(scope: SessionScope = "main") {
-  (await cookies()).delete(SECRET_COOKIES[scope]);
+  const store = await cookies();
+  store.delete(SECRET_COOKIES[scope]);
+  if (scope === "main") store.delete(MEMBER_COOKIE);
+}
+
+// ---------------------------------------------------------------------------------------
+// Logged-in member id, for our own backend calls (e.g. roadmap progress). Set at login from
+// the verified login response and HMAC-signed, so editing the cookie can't impersonate
+// another member. Needs SESSION_SIGNING_KEY (server-only env var).
+// ---------------------------------------------------------------------------------------
+const MEMBER_COOKIE = "lp_member";
+
+/** False when SESSION_SIGNING_KEY is missing: a setup problem, not an expired login */
+export function isMemberSessionConfigured(): boolean {
+  return !!process.env.SESSION_SIGNING_KEY;
+}
+
+function signingKey(): string | null {
+  const key = process.env.SESSION_SIGNING_KEY;
+  if (!key) console.error("SESSION_SIGNING_KEY is not set: member-specific features are disabled");
+  return key || null;
+}
+
+function sign(value: string, key: string) {
+  return createHmac("sha256", key).update(value).digest("base64url");
+}
+
+export async function saveMemberId(memberid: string) {
+  const key = signingKey();
+  if (!key) return;
+  (await cookies()).set(MEMBER_COOKIE, `${memberid}.${sign(memberid, key)}`, cookieOptions);
+}
+
+/** The signed-in member id, or null if missing, expired or tampered with. Refreshes the expiry. */
+export async function readMemberId(): Promise<string | null> {
+  const key = signingKey();
+  if (!key) return null;
+
+  const store = await cookies();
+  const raw = store.get(MEMBER_COOKIE)?.value;
+  if (!raw) return null;
+
+  const dot = raw.lastIndexOf(".");
+  if (dot <= 0) return null;
+  const memberid = raw.slice(0, dot);
+  const given = Buffer.from(raw.slice(dot + 1));
+  const expected = Buffer.from(sign(memberid, key));
+  if (given.length !== expected.length || !timingSafeEqual(given, expected)) return null;
+
+  store.set(MEMBER_COOKIE, raw, cookieOptions);
+  return memberid;
 }
 
 /**

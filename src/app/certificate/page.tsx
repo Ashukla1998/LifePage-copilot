@@ -255,13 +255,20 @@
 'use client';
 
 import React, { useState, useEffect, Suspense } from 'react';
+import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
+import { toast } from 'sonner';
 import { API_BASE } from '@/lib/api';
+import { useAuth } from '../context/AuthContext';
 
 // Colors are also set inline so html2canvas captures them reliably in the download
 const BRAND = '#E46C09';
 const BRAND_SOFT = '#fed7aa';
 const BRAND_BG = '#fff7ed';
+const DONE = '#16a34a';
+
+type RoadmapType = 'education' | 'career';
+const progressKey = (type: RoadmapType, stageKey: string) => `${type}:${stageKey}`;
 
 interface EducationYear {
   age: number | string;
@@ -288,6 +295,7 @@ interface CertificatePayload {
 type RawJsonList = string | unknown[] | null | undefined;
 
 interface CertificateData {
+  id?: number | string;
   deegree_name?: string[] | string;
   education_roadmap?: RawJsonList;
   career_roadmap?: RawJsonList;
@@ -364,17 +372,59 @@ function requestCertificate(payload: CertificatePayload): Promise<CertificateRes
   return request;
 }
 
-function SectionCard({ title, children }: { title: string; children: React.ReactNode }) {
+function SectionCard({
+  title,
+  subtitle,
+  children,
+}: {
+  title: string;
+  /** Interactive extra under the title (progress count / login hint); left out of the download */
+  subtitle?: React.ReactNode;
+  children: React.ReactNode;
+}) {
   return (
     <div
       className="border-2 rounded-[15px] p-5 sm:p-6 text-left mt-[30px]"
       style={{ borderColor: BRAND, backgroundColor: '#fafafa' }}
     >
-      <h2 className="text-center font-bold text-lg mb-5" style={{ color: BRAND }}>
+      <h2 className="text-center font-bold text-lg" style={{ color: BRAND }}>
         {title}
       </h2>
-      {children}
+      {subtitle && (
+        <div data-html2canvas-ignore className="mt-1 text-center text-[12.5px] text-gray-500">
+          {subtitle}
+        </div>
+      )}
+      <div className="mt-5">{children}</div>
     </div>
+  );
+}
+
+/** "I've completed this stage" tick; hidden from the downloaded image */
+function StageCheckbox({
+  checked,
+  disabled,
+  onChange,
+}: {
+  checked: boolean;
+  disabled?: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  return (
+    <label
+      data-html2canvas-ignore
+      className="ml-auto flex shrink-0 cursor-pointer select-none items-center gap-1.5 text-[12px] font-medium text-gray-600"
+    >
+      <input
+        type="checkbox"
+        checked={checked}
+        disabled={disabled}
+        onChange={(e) => onChange(e.target.checked)}
+        className="h-4 w-4 cursor-pointer"
+        style={{ accentColor: DONE }}
+      />
+      {checked ? 'Completed' : 'Mark done'}
+    </label>
   );
 }
 
@@ -392,6 +442,17 @@ function CertificateContent() {
   const [educationRoadmap, setEducationRoadmap] = useState<EducationYear[]>([]);
   const [careerRoadmap, setCareerRoadmap] = useState<CareerStage[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
+
+  // Roadmap progress: only for logged-in users, saved per member against this certificate row
+  const { isAuthReady, isLoggedIn } = useAuth();
+  const [certificateId, setCertificateId] = useState<string>('');
+  // The progress API said "log in again". Never log the user out from here: this page is
+  // often inside the article page's iframe, and a logout would end the whole tab's session.
+  const [progressExpired, setProgressExpired] = useState(false);
+  const [completed, setCompleted] = useState<Set<string>>(new Set());
+  const [progressReady, setProgressReady] = useState(false);
+  const [savingKey, setSavingKey] = useState<string>('');
+  const canTrack = isLoggedIn && !!certificateId && progressReady;
 
   const displayName =
     name !== 'Career Seeker' && name.trim().length > 0 ? `${name} has` : 'You have';
@@ -420,6 +481,7 @@ function CertificateContent() {
           const rawDegree = certificateData?.deegree_name;
           const resolvedDegree = Array.isArray(rawDegree) ? rawDegree[0] : rawDegree;
           setDegree(resolvedDegree || '');
+          setCertificateId(certificateData?.id != null ? String(certificateData.id) : '');
 
           setEducationRoadmap(parseEducationRoadmap(certificateData?.education_roadmap));
           setCareerRoadmap(parseCareerRoadmap(certificateData?.career_roadmap));
@@ -436,6 +498,103 @@ function CertificateContent() {
       ignore = true;
     };
   }, [profileid, fieldOfStudy]);
+
+  // Load this member's ticked stages for the certificate
+  useEffect(() => {
+    if (!isAuthReady || !isLoggedIn || !certificateId) return;
+    let ignore = false;
+
+    fetch(`/api/roadmap-progress?certificate_id=${encodeURIComponent(certificateId)}`, { cache: 'no-store' })
+      .then(async (res) => {
+        const data = await res.json().catch(() => null);
+        if (ignore) return;
+        if (res.status === 401) {
+          setProgressExpired(true);
+          return;
+        }
+        if (!res.ok || data?.success !== 1) {
+          console.error('Roadmap progress load failed:', data?.message);
+          return;
+        }
+        const rows: { roadmap_type: RoadmapType; stage_key: string }[] = Array.isArray(data.data) ? data.data : [];
+        setCompleted(new Set(rows.map((row) => progressKey(row.roadmap_type, row.stage_key))));
+        setProgressReady(true);
+      })
+      .catch((err) => console.error('Roadmap progress error:', err));
+
+    return () => {
+      ignore = true;
+    };
+  }, [isAuthReady, isLoggedIn, certificateId]);
+
+  const toggleStage = async (type: RoadmapType, stageKey: string, checked: boolean) => {
+    const key = progressKey(type, stageKey);
+    const update = (on: boolean) =>
+      setCompleted((prev) => {
+        const next = new Set(prev);
+        if (on) next.add(key);
+        else next.delete(key);
+        return next;
+      });
+
+    update(checked); // show it straight away; undone below if saving fails
+    setSavingKey(key);
+    try {
+      const res = await fetch('/api/roadmap-progress', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ certificate_id: certificateId, roadmap_type: type, stage_key: stageKey, checked }),
+      });
+      const data = await res.json().catch(() => null);
+      if (res.status === 401) {
+        update(!checked);
+        setProgressReady(false);
+        setProgressExpired(true);
+        toast.error('Please log in again to save your progress.');
+        return;
+      }
+      if (!res.ok || data?.success !== 1) throw new Error(data?.message || 'Save failed');
+    } catch (err) {
+      console.error('Roadmap progress save error:', err);
+      update(!checked);
+      toast.error("Couldn't save your progress. Please try again.");
+    } finally {
+      setSavingKey('');
+    }
+  };
+
+  const isDone = (type: RoadmapType, stageKey: string) => completed.has(progressKey(type, stageKey));
+  const educationDone = educationRoadmap.filter((y) => isDone('education', String(y.age))).length;
+  const careerDone = careerRoadmap.filter((st) => isDone('career', st.age_group)).length;
+  // "You are here": the first education year not ticked yet
+  const currentEducationIdx = canTrack
+    ? educationRoadmap.findIndex((y) => !isDone('education', String(y.age)))
+    : -1;
+
+  // Inside the article page's iframe, log in on the whole page and come back to it
+  const loginHref = (() => {
+    if (typeof window === 'undefined') return '/login';
+    let here = window.location;
+    try {
+      if (window.top) here = window.top.location; // same origin, so readable
+    } catch {
+      // cross-origin parent: fall back to this page
+    }
+    return `/login?redirect=${encodeURIComponent(here.pathname + here.search)}`;
+  })();
+  const progressSubtitle = (done: number, total: number) =>
+    !isAuthReady || total === 0 ? undefined : canTrack ? (
+      <span>
+        <span className="font-semibold" style={{ color: DONE }}>{done}</span> of {total} completed
+      </span>
+    ) : !isLoggedIn || progressExpired ? (
+      <span>
+        <Link href={loginHref} target="_top" className="font-semibold underline" style={{ color: BRAND }}>
+          {progressExpired ? 'Log in again' : 'Log in'}
+        </Link>{' '}
+        to track your progress
+      </span>
+    ) : undefined;
 
   const downloadCertificate = () => {
     import('html2canvas-pro').then(({ default: html2canvasPro }) => {
@@ -503,7 +662,10 @@ function CertificateContent() {
           </div>
 
           {/* Year-wise Educational Roadmap */}
-          <SectionCard title="Year-wise Educational Roadmap">
+          <SectionCard
+            title="Year-wise Educational Roadmap"
+            subtitle={progressSubtitle(educationDone, educationRoadmap.length)}
+          >
             {loading ? (
               <p className="text-center text-sm text-gray-400">Building your education plan...</p>
             ) : educationRoadmap.length === 0 ? (
@@ -512,6 +674,9 @@ function CertificateContent() {
               <ol className="relative m-0 p-0 list-none">
                 {educationRoadmap.map((year, idx) => {
                   const isLast = idx === educationRoadmap.length - 1;
+                  const stageKey = String(year.age);
+                  const done = canTrack && isDone('education', stageKey);
+                  const isCurrent = idx === currentEducationIdx;
                   return (
                     <li key={`${year.age}-${idx}`} className="relative flex gap-3 sm:gap-4 pb-4">
                       {/* Timeline rail */}
@@ -526,7 +691,7 @@ function CertificateContent() {
                       {/* Age bubble */}
                       <div
                         className="relative z-[1] shrink-0 w-12 h-12 rounded-full flex flex-col items-center justify-center text-white leading-none"
-                        style={{ backgroundColor: BRAND, color: '#ffffff' }}
+                        style={{ backgroundColor: done ? DONE : BRAND, color: '#ffffff' }}
                       >
                         <span className="text-[9px] font-medium opacity-90">AGE</span>
                         <span className="text-[16px] font-bold">{year.age}</span>
@@ -535,9 +700,22 @@ function CertificateContent() {
                       {/* Year card */}
                       <div
                         className="flex-1 min-w-0 rounded-[12px] border p-3 sm:p-4"
-                        style={{ backgroundColor: '#ffffff', borderColor: BRAND_SOFT }}
+                        style={{
+                          backgroundColor: '#ffffff',
+                          borderColor: isCurrent ? BRAND : done ? '#bbf7d0' : BRAND_SOFT,
+                          borderWidth: isCurrent ? 2 : 1,
+                        }}
                       >
                         <div className="flex flex-wrap items-center gap-2 mb-1.5">
+                          {isCurrent && (
+                            <span
+                              data-html2canvas-ignore
+                              className="inline-block rounded-full px-2.5 py-0.5 text-[11px] font-bold text-white"
+                              style={{ backgroundColor: BRAND }}
+                            >
+                              You are here
+                            </span>
+                          )}
                           {year.level && (
                             <span
                               className="inline-block rounded-full px-2.5 py-0.5 text-[11px] font-semibold"
@@ -549,6 +727,13 @@ function CertificateContent() {
                           <h3 className="text-[15px] font-semibold text-gray-900 leading-snug">
                             {year.focus}
                           </h3>
+                          {canTrack && (
+                            <StageCheckbox
+                              checked={done}
+                              disabled={savingKey === progressKey('education', stageKey)}
+                              onChange={(on) => toggleStage('education', stageKey, on)}
+                            />
+                          )}
                         </div>
 
                         {year.subjects.length > 0 && (
@@ -592,25 +777,36 @@ function CertificateContent() {
           </SectionCard>
 
           {/* Short Career Roadmap */}
-          <SectionCard title="Career Roadmap">
+          <SectionCard title="Career Roadmap" subtitle={progressSubtitle(careerDone, careerRoadmap.length)}>
             {loading ? (
               <p className="text-center text-sm text-gray-400">Building your career roadmap...</p>
             ) : careerRoadmap.length === 0 ? (
               <p className="text-center text-sm text-gray-400">Career roadmap unavailable.</p>
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                {careerRoadmap.map((stage, idx) => (
+                {careerRoadmap.map((stage, idx) => {
+                  const done = canTrack && isDone('career', stage.age_group);
+                  return (
                   <div
                     key={idx}
                     className="rounded-[12px] border p-4"
-                    style={{ backgroundColor: '#ffffff', borderColor: BRAND_SOFT }}
+                    style={{ backgroundColor: '#ffffff', borderColor: done ? '#bbf7d0' : BRAND_SOFT }}
                   >
-                    <span
-                      className="inline-block rounded-full px-3 py-0.5 text-xs font-bold text-white mb-2"
-                      style={{ backgroundColor: BRAND, color: '#ffffff' }}
-                    >
-                      Age {stage.age_group}
-                    </span>
+                    <div className="mb-2 flex items-center gap-2">
+                      <span
+                        className="inline-block rounded-full px-3 py-0.5 text-xs font-bold text-white"
+                        style={{ backgroundColor: done ? DONE : BRAND, color: '#ffffff' }}
+                      >
+                        Age {stage.age_group}
+                      </span>
+                      {canTrack && stage.age_group && (
+                        <StageCheckbox
+                          checked={done}
+                          disabled={savingKey === progressKey('career', stage.age_group)}
+                          onChange={(on) => toggleStage('career', stage.age_group, on)}
+                        />
+                      )}
+                    </div>
                     <h3 className="text-[15px] font-semibold text-gray-900 leading-snug">
                       {stage.stage_title}
                     </h3>
@@ -629,7 +825,8 @@ function CertificateContent() {
                       </ul>
                     )}
                   </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </SectionCard>

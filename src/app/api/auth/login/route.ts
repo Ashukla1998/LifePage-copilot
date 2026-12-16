@@ -1,6 +1,7 @@
 // Login runs on our server (like login.php) so we can keep the API's `secret` cookie,
 // which browser JavaScript could never read or forward itself.
-import { LIFEPAGE_BASE, parseScope, saveSecret, secretFromResponse } from "@/lib/lifepageSession";
+import { LIFEPAGE_BASE, parseScope, saveMemberId, saveSecret, secretFromResponse } from "@/lib/lifepageSession";
+import { extractLoginUser } from "@/lib/loginUser";
 
 interface LoginBody {
   username?: unknown;
@@ -48,9 +49,14 @@ export async function POST(request: Request) {
   }
 
   if ((data as { success?: unknown })?.success === 1) {
+    const scope = parseScope(body.scope);
     const secret = secretFromResponse(upstream);
-    if (secret) await saveSecret(secret, parseScope(body.scope));
+    if (secret) await saveSecret(secret, scope);
     else console.error("login_enccjjj succeeded but sent no `secret` cookie");
+
+    // Main-site login: remember who this is (signed) for member-specific features
+    const user = extractLoginUser(data);
+    if (scope === "main" && user) await saveMemberId(user.memberid);
   }
 
   // Same JSON the API returned (the token itself stays server-side)
