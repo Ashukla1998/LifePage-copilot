@@ -192,14 +192,14 @@ function LoginContent() {
     setForgotLoading(true);
 
     try {
-      // Replace with your actual forgot PIN API endpoint
       const res = await fetch('https://www.lifepage.in/forgot_password', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
         },
+        // The API reads `mobile_number` (as the PHP site sends it); `mobile` is ignored
         body: JSON.stringify({
-          mobile: nationalNumber
+          mobile_number: nationalNumber,
         }),
       });
 

@@ -2,21 +2,22 @@
 
 import React, { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { useAuth } from '../context/AuthContext';
+import { useAkaAuth } from './akaAuth';
 
 export const VALID_MEMBER_ID = '6d318c2e86f30a13cc0f6266a73514a0';
 
-// Only the AKA admin account may open the AKA management pages
+// Only the AKA admin account may open the AKA management pages. Uses the separate AKA
+// session, not the main website login.
 export default function AkaGuard({ children }: { children: React.ReactNode }) {
     const router = useRouter();
-    const { isAuthReady, isLoggedIn, user } = useAuth();
-    const isAllowed = isLoggedIn && user?.memberid === VALID_MEMBER_ID;
+    const { isReady, user } = useAkaAuth();
+    const isAllowed = user?.memberid === VALID_MEMBER_ID;
 
     useEffect(() => {
-        if (isAuthReady && !isAllowed) {
+        if (isReady && !isAllowed) {
             router.replace('/aka');
         }
-    }, [isAuthReady, isAllowed, router]);
+    }, [isReady, isAllowed, router]);
 
     if (!isAllowed) {
         return (

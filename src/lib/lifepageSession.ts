@@ -6,7 +6,13 @@ import { cookies } from "next/headers";
 
 export const LIFEPAGE_BASE = "https://www.lifepage.in";
 
-const SECRET_COOKIE = "lp_secret";
+/** Main website login vs the separate AKA admin login: each keeps its own token cookie */
+export type SessionScope = "main" | "aka";
+const SECRET_COOKIES: Record<SessionScope, string> = { main: "lp_secret", aka: "lp_aka_secret" };
+
+export function parseScope(value: unknown): SessionScope {
+  return value === "aka" ? "aka" : "main";
+}
 // Same 15-minute inactivity timeout as the PHP session
 const SESSION_MAX_AGE_SECONDS = 15 * 60;
 
@@ -27,12 +33,12 @@ export function secretFromResponse(res: Response): string | null {
   return null;
 }
 
-export async function saveSecret(secret: string) {
-  (await cookies()).set(SECRET_COOKIE, secret, cookieOptions);
+export async function saveSecret(secret: string, scope: SessionScope = "main") {
+  (await cookies()).set(SECRET_COOKIES[scope], secret, cookieOptions);
 }
 
-export async function clearSecret() {
-  (await cookies()).delete(SECRET_COOKIE);
+export async function clearSecret(scope: SessionScope = "main") {
+  (await cookies()).delete(SECRET_COOKIES[scope]);
 }
 
 /**
@@ -40,11 +46,11 @@ export async function clearSecret() {
  * expiry back another 15 minutes (like PHP's LAST_ACTIVITY), so only idle sessions end.
  * Call it from a Route Handler or Server Function: it refreshes the cookie.
  */
-export async function readSecret(): Promise<string | null> {
+export async function readSecret(scope: SessionScope = "main"): Promise<string | null> {
   const store = await cookies();
-  const secret = store.get(SECRET_COOKIE)?.value;
+  const secret = store.get(SECRET_COOKIES[scope])?.value;
   if (!secret) return null;
-  store.set(SECRET_COOKIE, secret, cookieOptions);
+  store.set(SECRET_COOKIES[scope], secret, cookieOptions);
   return secret;
 }
 
@@ -52,8 +58,12 @@ export async function readSecret(): Promise<string | null> {
  * Calls a protected LifePage API with the token, the same way the PHP pages do
  * (`Set-Cookie: secret=<token>` as a request header). Returns null when there's no token.
  */
-export async function lifepageAuthedFetch(path: string, init: RequestInit = {}): Promise<Response | null> {
-  const secret = await readSecret();
+export async function lifepageAuthedFetch(
+  path: string,
+  init: RequestInit = {},
+  scope: SessionScope = "main"
+): Promise<Response | null> {
+  const secret = await readSecret(scope);
   if (!secret) return null;
 
   const headers = new Headers(init.headers);

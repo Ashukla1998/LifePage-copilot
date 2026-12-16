@@ -11,14 +11,13 @@ import {
 } from 'react-international-phone';
 import 'react-international-phone/style.css';
 // import Navbar from '../../components/Navbar';
-import { useAuth } from '../context/AuthContext';
+import { akaLogin, akaLogout } from './akaAuth';
 import { VALID_MEMBER_ID } from './AkaGuard';
 import { toast } from 'sonner';
 import { GrClose } from "react-icons/gr";
 
 function LoginContent() {
     const router = useTransitionRouter();
-    const { login } = useAuth();
     const [phone, setPhone] = useState<string>('');
     const [pinDigits, setPinDigits] = useState<string[]>(['', '', '', '']);
     const [showPin, setShowPin] = useState<boolean>(false);
@@ -116,6 +115,7 @@ function LoginContent() {
                 },
                 body: JSON.stringify({
                     username: nationalNumber,
+                    scope: 'aka',
                     password: fullPin,
                     countrycode: detectedCountryCode,
                 }),
@@ -127,13 +127,16 @@ function LoginContent() {
                 const userData = data.data || data.user;
 
                 if (userData?.memberid !== VALID_MEMBER_ID) {
+                    // The server already stored this account's AKA token: drop it
+                    akaLogout();
                     const msg = 'You are not a valid member. Please contact support.';
                     setErrorMessage(msg);
                     toast.error(msg);
                     return;
                 }
 
-                login(userData);
+                // AKA session only: must not log the user in on the main website
+                akaLogin(userData);
 
                 toast.success('Login successful! Redirecting...');
 

@@ -1,11 +1,13 @@
 // Login runs on our server (like login.php) so we can keep the API's `secret` cookie,
 // which browser JavaScript could never read or forward itself.
-import { LIFEPAGE_BASE, saveSecret, secretFromResponse } from "@/lib/lifepageSession";
+import { LIFEPAGE_BASE, parseScope, saveSecret, secretFromResponse } from "@/lib/lifepageSession";
 
 interface LoginBody {
   username?: unknown;
   password?: unknown;
   countrycode?: unknown;
+  /** "aka" for the separate AKA admin login; anything else is the main website login */
+  scope?: unknown;
 }
 
 export async function POST(request: Request) {
@@ -47,7 +49,7 @@ export async function POST(request: Request) {
 
   if ((data as { success?: unknown })?.success === 1) {
     const secret = secretFromResponse(upstream);
-    if (secret) await saveSecret(secret);
+    if (secret) await saveSecret(secret, parseScope(body.scope));
     else console.error("login_enccjjj succeeded but sent no `secret` cookie");
   }
 
