@@ -31,7 +31,8 @@ function LoginContent() {
   // Only allow same-site relative paths to avoid open redirects
   const redirectParam = searchParams.get('redirect') || '';
   const redirectTo =
-    redirectParam.startsWith('/') && !redirectParam.startsWith('//') ? redirectParam : '/';
+    // No redirect asked for: go to the profile page (like the PHP site's user.php)
+    redirectParam.startsWith('/') && !redirectParam.startsWith('//') ? redirectParam : '/profile';
   const [phone, setPhone] = useState<string>('');
   const [pinDigits, setPinDigits] = useState<string[]>(['', '', '', '']);
   const [showPin, setShowPin] = useState<boolean>(false);
@@ -124,13 +125,12 @@ function LoginContent() {
     setIsLoading(true);
 
     try {
-      const res = await fetch('https://www.lifepage.in/login_enccjjj', {
+      const res = await fetch('/api/auth/login', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           Accept: 'application/json',
         },
-        credentials: 'include',
         body: JSON.stringify({
           username: nationalNumber,
           password: fullPin,

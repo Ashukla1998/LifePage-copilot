@@ -31,7 +31,7 @@ interface CareerVideoGridProps {
 
 type State = { status: "loading" } | { status: "ready"; videos: CareerVideo[] } | { status: "error" };
 
-// Tile clicks open a details modal (which links on to the full career page)
+// Tile clicks open a details modal
 const TILE_CLASS =
   "relative block h-full w-full cursor-pointer overflow-hidden bg-gray-900 outline-none focus-visible:ring-2 focus-visible:ring-orange-500 focus-visible:ring-inset";
 

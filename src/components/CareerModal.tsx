@@ -1,9 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ArrowRight, Briefcase, Clock, Languages, MapPin, X } from "lucide-react";
+import { Briefcase, Clock, Languages, MapPin, X } from "lucide-react";
 import AdaptiveVideo from "@/components/AdaptiveVideo";
 import { API_BASE } from "@/lib/api";
 import { jakarta } from "@/lib/fonts";
@@ -18,9 +17,6 @@ interface CareerExtras {
   bio: string;
   description: string;
 }
-
-export const careerHref = (video: CareerVideo) =>
-  `/articles?${new URLSearchParams({ profileid: video.sessionId, topic: video.career })}`;
 
 /** Bio + career description aren't in RandomCareerVideos; SearchByName has them */
 async function fetchExtras(video: CareerVideo, signal: AbortSignal): Promise<CareerExtras | null> {
@@ -167,14 +163,6 @@ export default function CareerModal({ video, onClose }: CareerModalProps) {
               )}
             </>
           )}
-
-          <Link
-            href={careerHref(video)}
-            className="group mt-6 flex w-full items-center justify-center gap-2 rounded-full bg-orange-500 px-6 py-3 text-sm font-semibold text-white shadow-md transition hover:bg-orange-600"
-          >
-            View Full Career Page
-            <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
-          </Link>
         </div>
       </div>
     </div>,

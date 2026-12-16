@@ -57,6 +57,13 @@ interface ArticleViewProps {
 const DEFAULT_TITLE = "Deep dive into Your Career";
 const AI_WAIT_SECONDS = 40;
 
+// Avatar generation runs outside any one effect run: a re-run (dev Strict Mode, prop change)
+// cancels the run that started it, so the next run must be able to pick up the same result
+const avatarGenerations = new Map<string, Promise<string | null>>();
+// While another page load's generation may still be running, check for the saved image this often
+const AVATAR_POLL_MS = 5000;
+const AVATAR_POLL_TRIES = 24;
+
 // Certificate name used when we don't know the user's name
 const DEFAULT_CERT_NAME = "Career Seeker";
 // A calculated result kept across the login round-trip from the "Personalise" modal
@@ -118,6 +125,7 @@ export default function ArticleView({ profileId, fieldOfStudy, topic, initialArt
   // 🔹 Load the article, questions and avatar
   useEffect(() => {
     let cancelled = false;
+    let pollTimer: ReturnType<typeof setTimeout> | undefined;
 
     if (!sessionStorage.getItem("lp_session_started")) {
       localStorage.removeItem("hasUploaded");
@@ -193,22 +201,54 @@ export default function ArticleView({ profileId, fieldOfStudy, topic, initialArt
       }
     };
 
+    // Another page load already asked for this avatar: check until the backend has saved it
+    const pollForAvatar = (triesLeft = AVATAR_POLL_TRIES) => {
+      if (cancelled || triesLeft <= 0) return;
+      pollTimer = setTimeout(() => {
+        post("getAvatar", { id: profileId })
+          .then((data) => {
+            const avatarPath = data?.data?.[0]?.avatar;
+            if (data.success === 1 && avatarPath) showAvatar(avatarPath, true);
+            else pollForAvatar(triesLeft - 1);
+          })
+          .catch(() => pollForAvatar(triesLeft - 1));
+      }, AVATAR_POLL_MS);
+    };
+
     const generateAvatar = (name: string) => {
+      // Generation started by an earlier (cancelled) run of this effect: wait for that one
+      const inFlight = avatarGenerations.get(profileId);
+      if (inFlight) {
+        inFlight.then((avatarPath) => avatarPath && showAvatar(avatarPath, true));
+        return;
+      }
+
       // AI image generation is slow and costly: ask at most once per session per profile
       // (reloads used to start a new generation each time)
       const genKey = `lp_avatar_requested_${profileId}`;
-      if (sessionStorage.getItem(genKey)) return;
+      if (sessionStorage.getItem(genKey)) {
+        pollForAvatar();
+        return;
+      }
       sessionStorage.setItem(genKey, "1");
 
       const prompt = `Create a high-quality 3D animated character illustration representing a professional ${name}...`;
       // The API responds only after the image is generated and saved, and returns the updated session row
-      post("avatar", { careerName: name, prompt, session_id: profileId })
-        .then((data) => {
+      const generation = post("avatar", { careerName: name, prompt, session_id: profileId })
+        .then((data): string | null => {
           const avatarPath = data?.data?.[0]?.avatar;
-          if (data.success === 1 && avatarPath) showAvatar(avatarPath, true);
-          else console.error("Avatar generation failed:", data?.message, data?.error);
+          if (data.success === 1 && avatarPath) return avatarPath;
+          console.error("Avatar generation failed:", data?.message, data?.error);
+          return null;
         })
-        .catch((err) => console.error("Avatar API error:", err));
+        .catch((err): null => {
+          console.error("Avatar API error:", err);
+          return null;
+        })
+        .finally(() => avatarGenerations.delete(profileId));
+
+      avatarGenerations.set(profileId, generation);
+      generation.then((avatarPath) => avatarPath && showAvatar(avatarPath, true));
     };
 
     const loadAvatar = () => {
@@ -223,6 +263,8 @@ export default function ArticleView({ profileId, fieldOfStudy, topic, initialArt
 
       post("getAvatar", { id: profileId })
         .then((data) => {
+          // A cancelled run must not start generation: the live run would then skip it
+          if (cancelled) return;
           const row = data?.data?.[0];
           // Direct links don't carry ?topic=; getAvatar returns it for the session
           const name: string = topic || row?.topic?.trim() || "";
@@ -247,6 +289,7 @@ export default function ArticleView({ profileId, fieldOfStudy, topic, initialArt
     document.addEventListener("contextmenu", handleContextMenu);
     return () => {
       cancelled = true;
+      clearTimeout(pollTimer);
       document.removeEventListener("contextmenu", handleContextMenu);
     };
   }, [isAi, profileId, fieldOfStudy, topic, initialArticle, initialQuestions]);

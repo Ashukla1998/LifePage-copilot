@@ -138,8 +138,15 @@ export default function Navbar({ careerCount }: NavbarProps) {
                 {/* 🔹 Conditional Auth Items */}
                 {isLoggedIn ? (
                   <>
-                    {/* My Dream Index Report (/my-dream-index-report), My Favourite (/my-favourites) and
-                        My Profile (/profile) are hidden until those pages exist; they led to a 404 */}
+                    {/* My Dream Index Report (/my-dream-index-report) and My Favourite (/my-favourites)
+                        are hidden until those pages exist; they led to a 404 */}
+                    <Link
+                      href="/profile"
+                      onClick={() => setIsOpen(false)}
+                      className="flex items-center gap-2.5 rounded-lg px-3 py-2 transition hover:bg-[#ffc000] hover:text-black"
+                    >
+                      My Profile
+                    </Link>
                     <Link
                       href="/balance-report"
                       onClick={() => setIsOpen(false)}

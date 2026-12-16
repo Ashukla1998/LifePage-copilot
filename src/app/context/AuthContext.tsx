@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useCallback, useContext, useState, useEffect } from 'react';
 
 // Exact interface matching your API response
 export interface UserData {
@@ -53,19 +53,22 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     setIsAuthReady(true);
   }, []);
 
-  const login = (userData: UserData) => {
+  // Stable identities: pages list these in effect dependencies
+  const login = useCallback((userData: UserData) => {
     sessionStorage.setItem('user_data', JSON.stringify(userData));
     sessionStorage.setItem('lp_userid', userData.memberid);
     setUser(userData);
     setIsLoggedIn(true);
-  };
+  }, []);
 
-  const logout = () => {
+  const logout = useCallback(() => {
+    // Drop the server-held `secret` token too (like PHP's session_destroy)
+    fetch('/api/auth/logout', { method: 'POST' }).catch((err) => console.error('Logout error:', err));
     sessionStorage.removeItem('user_data');
     sessionStorage.removeItem('lp_userid');
     setUser(null);
     setIsLoggedIn(false);
-  };
+  }, []);
 
   return (
     <AuthContext.Provider value={{ isLoggedIn, isAuthReady, user, login, logout }}>
