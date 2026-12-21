@@ -1,0 +1,10 @@
+# Keep secrets and local junk out of the Docker build context (the Dockerfile does `COPY . .`).
+# Production secrets are passed at runtime with `docker run --env-file /etc/lifepage-ai.env`.
+.env*
+*.swp
+*.swo
+.git
+.github
+node_modules
+.next
+npm-debug.log*

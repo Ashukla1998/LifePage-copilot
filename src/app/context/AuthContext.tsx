@@ -1,6 +1,8 @@
 'use client';
 
 import React, { createContext, useCallback, useContext, useState, useEffect } from 'react';
+import { toast } from 'sonner';
+import { clearPendingResponses, flushPendingResponses } from '@/lib/pendingResponses';
 
 // Exact interface matching your API response
 export interface UserData {
@@ -23,6 +25,8 @@ interface AuthContextType {
   user: UserData | null;
   login: (userData: UserData) => void;
   logout: () => void;
+  /** Session ended on the server: log out locally, keeping ratings stored while logged out */
+  expireSession: () => void;
 }
 
 const AuthContext = createContext<AuthContextType>({
@@ -31,6 +35,7 @@ const AuthContext = createContext<AuthContextType>({
   user: null,
   login: () => {},
   logout: () => {},
+  expireSession: () => {},
 });
 
 export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
@@ -53,6 +58,43 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     setIsAuthReady(true);
   }, []);
 
+  // The server session ended (15 min idle) or never existed: forget the login in this tab.
+  // Unlike logout(), ratings stored while logged out are kept, so they're sent after the next login.
+  const expireSession = useCallback(() => {
+    sessionStorage.removeItem('user_data');
+    sessionStorage.removeItem('lp_userid');
+    setUser(null);
+    setIsLoggedIn(false);
+  }, []);
+
+  // Logged in (now or on page load): check the server still agrees, then send the ratings
+  // given while logged out. `user_data` never expires on its own, the server login does.
+  const memberid = user?.memberid;
+  useEffect(() => {
+    if (!isAuthReady || !isLoggedIn) return;
+    let cancelled = false;
+
+    fetch('/api/auth/session', { cache: 'no-store' })
+      .then((res) => res.json())
+      .then((session: { loggedIn?: boolean; memberid?: string | null }) => {
+        if (cancelled) return;
+        const sameMember = !session.memberid || session.memberid === memberid;
+        if (session.loggedIn && sameMember) {
+          if (memberid) flushPendingResponses(memberid);
+        } else {
+          expireSession();
+          toast.info('Your session has expired. Please log in again.');
+        }
+      })
+      .catch(() => {
+        // Network trouble: keep the current state rather than logging out
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isAuthReady, isLoggedIn, memberid, expireSession]);
+
   // Stable identities: pages list these in effect dependencies
   const login = useCallback((userData: UserData) => {
     sessionStorage.setItem('user_data', JSON.stringify(userData));
@@ -66,12 +108,13 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     fetch('/api/auth/logout', { method: 'POST' }).catch((err) => console.error('Logout error:', err));
     sessionStorage.removeItem('user_data');
     sessionStorage.removeItem('lp_userid');
+    clearPendingResponses();
     setUser(null);
     setIsLoggedIn(false);
   }, []);
 
   return (
-    <AuthContext.Provider value={{ isLoggedIn, isAuthReady, user, login, logout }}>
+    <AuthContext.Provider value={{ isLoggedIn, isAuthReady, user, login, logout, expireSession }}>
       {children}
     </AuthContext.Provider>
   );

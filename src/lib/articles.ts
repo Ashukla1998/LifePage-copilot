@@ -4,6 +4,8 @@
 const BUCKET_BASE = "https://storage.googleapis.com/lifepage-video-android";
 
 export interface QuestionDetail {
+  /** e.g. "20170603-0003-1"; advisor questions have it, AI-generated ones don't */
+  questionid?: string;
   sessionid?: string;
   que_category: string;
   question: string;

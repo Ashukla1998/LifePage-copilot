@@ -32,6 +32,7 @@ import {
   type QuestionResponse,
   type Step,
 } from "@/lib/articles";
+import { storePendingResponse } from "@/lib/pendingResponses";
 import AvatarPanel from "./components/AvatarPanel";
 import QuestionCard from "./components/QuestionCard";
 import StepTracker from "./components/StepTracker";
@@ -307,10 +308,51 @@ export default function ArticleView({ profileId, fieldOfStudy, topic, initialArt
     if (currentQuestion) answers.current = upsertAnswer(answers.current, currentQuestion, rating);
   };
 
+  // Logged-in users' ratings are stored in tbl_response by calling /n/api/SaveResponses
+  // directly, with the member id in the body. Logged out: kept in sessionStorage and sent
+  // after login (see AuthContext / pendingResponses).
+  // Fire-and-forget: a failed save never blocks moving on. Unchanged ratings aren't re-sent.
+  const savedResponses = useRef(new Map<string, number>());
+  const saveResponseToServer = () => {
+    const questionid = currentQuestion?.questionid;
+    if (!questionid) return;
+    const memberid = user?.memberid;
+    if (!isLoggedIn || !memberid) {
+      storePendingResponse(questionid, rating);
+      return;
+    }
+    if (savedResponses.current.get(questionid) === rating) return;
+
+    const response = rating;
+    savedResponses.current.set(questionid, response);
+    fetch(`${API_BASE}/SaveResponses`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ memberid, questionid, response }),
+      keepalive: true,
+    })
+      .then(async (res) => {
+        if (res.ok) return;
+        // Not saved: allow a retry next time this question is answered
+        savedResponses.current.delete(questionid);
+        const data = await res.json().catch(() => null);
+        console.warn("Response not saved:", res.status, data?.message);
+      })
+      .catch((err) => {
+        savedResponses.current.delete(questionid);
+        console.error("Save response error:", err);
+      });
+  };
+
   const goTo = (target: Step) => {
     saveCurrentAnswer();
     setStep(target);
     setRating(findAnswer(answers.current, questionForStep(questions, sections, target)));
+  };
+
+  const goNext = () => {
+    saveResponseToServer();
+    goTo(nextStep(sections, step));
   };
 
   const updateAvatarType = () => {
@@ -329,6 +371,8 @@ export default function ArticleView({ profileId, fieldOfStudy, topic, initialArt
   const calculateSelfAssessment = async () => {
     saveCurrentAnswer();
     if (!isLastStep(sections, step)) return;
+    // The last question has no "Next": save its rating here
+    saveResponseToServer();
 
     try {
       const res = await fetch(`${API_BASE}/DreamIndex`, {
@@ -558,7 +602,7 @@ export default function ArticleView({ profileId, fieldOfStudy, topic, initialArt
                   {!isLastStep(sections, step) ? (
                     <button
                       type="button"
-                      onClick={() => goTo(nextStep(sections, step))}
+                      onClick={goNext}
                       disabled={!sections.length}
                       className="group inline-flex items-center gap-2 rounded-full bg-[#C9822B] px-6 py-2.5 text-sm font-semibold text-white shadow-md transition hover:-translate-y-0.5 hover:bg-[#b4721f] hover:shadow-lg disabled:pointer-events-none disabled:opacity-50"
                     >
