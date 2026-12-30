@@ -15,7 +15,7 @@ interface PersonaliseModalProps {
 }
 
 const BENEFITS = [
-  "Your name on the certificate",
+  "Your name on the Career Book",
   "Save your Dream Index score to your account",
   "Pick up where you left off on any device",
 ];
@@ -80,7 +80,7 @@ export default function PersonaliseModal({ careerName, score, onLogin, onSkip }:
           Personalise this career for you
         </h2>
         <p id="personalise-desc" className="mt-2 text-sm leading-relaxed text-gray-600">
-          Log in to get a certificate made just for you and keep your results.
+          Log in to get a Career Book made just for you and keep your results.
         </p>
 
         <ul className="mt-5 space-y-2 text-left text-sm text-gray-700">
@@ -107,7 +107,7 @@ export default function PersonaliseModal({ careerName, score, onLogin, onSkip }:
           onClick={onSkip}
           className="mt-3 w-full rounded-full px-6 py-2.5 text-sm font-semibold text-gray-500 transition hover:bg-gray-50 hover:text-gray-800"
         >
-          Maybe later, show my certificate
+          Maybe later, show my Career Book
         </button>
       </div>
     </div>,

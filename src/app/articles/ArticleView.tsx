@@ -32,9 +32,12 @@ import {
   type QuestionResponse,
   type Step,
 } from "@/lib/articles";
+import { saveBookInputs, upsertInput, type BookInput } from "@/lib/careerBook";
+import { saveDreamReport, type DreamReport } from "@/lib/dreamReport";
 import { storePendingResponse } from "@/lib/pendingResponses";
 import AvatarPanel from "./components/AvatarPanel";
 import QuestionCard from "./components/QuestionCard";
+import SelfGuessCard from "./components/SelfGuessCard";
 import StepTracker from "./components/StepTracker";
 
 interface AiPercentageItem {
@@ -105,6 +108,13 @@ export default function ArticleView({ profileId, fieldOfStudy, topic, initialArt
   const [step, setStep] = useState<Step>({ section: 0, item: 0 });
   const [rating, setRating] = useState(DEFAULT_RATING);
   const answers = useRef<QuestionResponse[]>([]);
+  // The same answers with their question text, listed in the Career Book (/certificate)
+  const bookInputs = useRef<BookInput[]>([]);
+  // Advisor stories: the same ratings by questionid, sent with the Dream Index report
+  const ratingsById = useRef(new Map<string, number>());
+  // The student's own estimate (0–100) of how well the career suits them, asked on the last
+  // step, after they have read the whole story
+  const [selfGuess, setSelfGuess] = useState<number | null>(null);
 
   const [lookedUpTopic, setLookedUpTopic] = useState("");
   const [profileImageSrc, setProfileImageSrc] = useState("/choices.jpg");
@@ -305,7 +315,14 @@ export default function ArticleView({ profileId, fieldOfStudy, topic, initialArt
   const currentQuestion = questionForStep(questions, sections, step);
 
   const saveCurrentAnswer = () => {
-    if (currentQuestion) answers.current = upsertAnswer(answers.current, currentQuestion, rating);
+    if (!currentQuestion) return;
+    answers.current = upsertAnswer(answers.current, currentQuestion, rating);
+    bookInputs.current = upsertInput(bookInputs.current, {
+      category: currentQuestion.que_category.trim(),
+      question: currentQuestion.question,
+      rating,
+    });
+    if (currentQuestion.questionid) ratingsById.current.set(currentQuestion.questionid, rating);
   };
 
   // Logged-in users' ratings are stored in tbl_response by calling /n/api/SaveResponses
@@ -368,22 +385,48 @@ export default function ArticleView({ profileId, fieldOfStudy, topic, initialArt
     }).catch((err) => console.error("Tracking error:", err));
   };
 
+  // Advisor stories only: AI stories have no questionids or sessionid to save against
+  const dreamReport = (sa: number): DreamReport | null => {
+    const sessionid = questions.find((q) => q.sessionid)?.sessionid || "";
+    if (isAi || !sessionid || ratingsById.current.size === 0) return null;
+    return { sessionid, sa, responses: Object.fromEntries(ratingsById.current) };
+  };
+
   const calculateSelfAssessment = async () => {
     saveCurrentAnswer();
-    if (!isLastStep(sections, step)) return;
-    // The last question has no "Next": save its rating here
-    saveResponseToServer();
+    if (!isLastStep(sections, step) || selfGuess === null) return;
+
+    // Logged in: the report goes to /n/api/SaveDreamReport (tbl_dr) together with all the
+    // ratings, which also covers the last question's rating. Logged out: the score is only
+    // calculated (/DreamIndex keeps nothing) and no report is saved, now or after login.
+    const report = dreamReport(selfGuess);
+    const memberid = isLoggedIn ? user?.memberid : undefined;
+    let saving: Promise<{ di: number } | null> = Promise.resolve(null);
+    if (report && memberid) {
+      saving = saveDreamReport(memberid, report);
+      if (currentQuestion?.questionid) savedResponses.current.set(currentQuestion.questionid, rating);
+    } else {
+      // The last question has no "Next": save its rating here
+      saveResponseToServer();
+    }
 
     try {
-      const res = await fetch(`${API_BASE}/DreamIndex`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ maxScore: 10, questions: answers.current }),
-      });
-      const data = await res.json();
-      if (data.success !== 1) return;
-
-      const score = data.data.overall_percentage;
+      const [data, saved] = await Promise.all([
+        fetch(`${API_BASE}/DreamIndex`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            maxScore: 10,
+            questions: answers.current.map(({ category, weight, value }) => ({ category, weight, value })),
+          }),
+        })
+          .then((res) => res.json())
+          .catch(() => null),
+        saving,
+      ]);
+      // The saved report's score comes from the database weights, so it is the one to show
+      const score: number | undefined = saved?.di ?? (data?.success === 1 ? data.data.overall_percentage : undefined);
+      if (score === undefined) throw new Error("No score");
       setDreamIndexScore(score);
       localStorage.setItem("hasCalculated", "true");
       updateAvatarType();
@@ -392,10 +435,12 @@ export default function ArticleView({ profileId, fieldOfStudy, topic, initialArt
         name: savedName || user?.name || DEFAULT_CERT_NAME,
         career: careerName,
         score: `${score}%`,
+        guess: `${selfGuess}%`,
         image: profileImageSrc.split("?")[0],
         profileid: profileId,
         fieldOfStudy: isAi ? fieldOfStudy : "",
       });
+      saveBookInputs(profileId, isAi ? fieldOfStudy : "", bookInputs.current);
       const url = `/certificate?${params.toString()}`;
 
       // Logged-out users are first invited to log in and personalise the certificate
@@ -588,6 +633,9 @@ export default function ArticleView({ profileId, fieldOfStudy, topic, initialArt
                   )}
 
                   {currentQuestion && <QuestionCard question={currentQuestion} value={rating} onChange={setRating} />}
+                  {sections.length > 0 && isLastStep(sections, step) && (
+                    <SelfGuessCard careerName={careerName} value={selfGuess} onChange={setSelfGuess} />
+                  )}
                 </div>
 
                 <div className="mt-8 flex items-center justify-between gap-4 border-t border-gray-100 pt-6">
@@ -613,11 +661,12 @@ export default function ArticleView({ profileId, fieldOfStudy, topic, initialArt
                     <button
                       type="button"
                       onClick={calculateSelfAssessment}
-                      className="relative inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-[#C9822B] to-orange-500 px-6 py-3 text-sm font-semibold text-white shadow-[0_10px_25px_-8px_rgba(201,130,43,0.8)] transition hover:-translate-y-0.5"
+                      disabled={selfGuess === null}
+                      className="relative inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-[#C9822B] to-orange-500 px-6 py-3 text-sm font-semibold text-white shadow-[0_10px_25px_-8px_rgba(201,130,43,0.8)] transition hover:-translate-y-0.5 disabled:pointer-events-none disabled:opacity-50"
                     >
-                      <span className="absolute inset-0 animate-ping rounded-full bg-[#C9822B]/30" />
+                      {selfGuess !== null && <span className="absolute inset-0 animate-ping rounded-full bg-[#C9822B]/30" />}
                       <Sparkles className="relative h-4 w-4" />
-                      <span className="relative">Calculate Self Assessment</span>
+                      <span className="relative">Calculate Dream Index</span>
                     </button>
                   )}
                 </div>
@@ -625,8 +674,8 @@ export default function ArticleView({ profileId, fieldOfStudy, topic, initialArt
             ) : (
               <iframe
                 src={certificateUrl}
-                className="h-[800px] w-full rounded-2xl border-none bg-white"
-                title="Self Assessment Certificate"
+                className="h-[860px] w-full rounded-2xl border-none bg-white"
+                title="Your Career Book"
               />
             )}
           </section>

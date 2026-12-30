@@ -1,290 +1,57 @@
-// 'use client';
-
-// import React, { useState, useEffect, Suspense } from 'react';
-// import { useSearchParams } from 'next/navigation';
-// import { API_BASE } from '@/lib/api';
-
-// interface CollegeItem {
-//   college_name: string;
-//   admission_criteria?: string;
-// }
-
-// interface CertificatePayload {
-//   sessionid?: string;
-//   career_name?: string;
-// }
-
-// // The backend has returned colleges as objects, "Name - Criteria: ..." strings, or a JSON string of either
-// interface RawCollegeObject {
-//   college_name?: string;
-//   name?: string;
-//   admission_criteria?: string;
-//   criteria?: string;
-// }
-// type RawCollegeData = string | Array<RawCollegeObject | string> | null | undefined;
-
-// interface CertificateData {
-//   deegree_name?: string[] | string;
-//   top_college_india?: RawCollegeData;
-//   top_college_abroad?: RawCollegeData;
-// }
-
-// function parseCollegeData(rawData: RawCollegeData): CollegeItem[] {
-//   if (!rawData) return [];
-
-//   let list: unknown = rawData;
-
-//   // Handle case if data is returned as a JSON string from the backend
-//   if (typeof rawData === 'string') {
-//     try {
-//       list = JSON.parse(rawData);
-//     } catch {
-//       return [{ college_name: rawData }];
-//     }
-//   }
-
-//   if (!Array.isArray(list)) return [];
-
-//   return (list as Array<RawCollegeObject | string>).map((item) => {
-//     // If it's already an object { college_name, admission_criteria }
-//     if (typeof item === 'object' && item !== null) {
-//       return {
-//         college_name: item.college_name || item.name || 'Unknown Institution',
-//         admission_criteria: item.admission_criteria || item.criteria || '',
-//       };
-//     }
-
-//     // If it's a string (legacy data or formatted string)
-//     const strItem = String(item);
-//     if (strItem.includes(' - Criteria: ')) {
-//       const [name, criteria] = strItem.split(' - Criteria: ');
-//       return { college_name: name.trim(), admission_criteria: criteria.trim() };
-//     }
-
-//     return { college_name: strItem, admission_criteria: '' };
-//   });
-// }
-
-// function CertificateContent() {
-//   const searchParams = useSearchParams();
-
-//   const name = searchParams.get('name') || 'Career Seeker';
-//   const career = searchParams.get('career') || '';
-//   const score = searchParams.get('score') || '';
-//   const image = searchParams.get('image') || 'https://www.lifepage.in/support/choices.jpg';
-//   const profileid = searchParams.get('profileid') || '';
-//   const fieldOfStudy = searchParams.get('fieldOfStudy') || '';
-
-//   const [degree, setDegree] = useState<string>('');
-//   const [indiaColleges, setIndiaColleges] = useState<CollegeItem[]>([]);
-//   const [abroadColleges, setAbroadColleges] = useState<CollegeItem[]>([]);
-//   const [loading, setLoading] = useState<boolean>(true);
-
-//   const displayName =
-//     name !== 'Career Seeker' && name.trim().length > 0 ? `${name} has` : 'You have';
-
-//   useEffect(() => {
-//     async function fetchCertificate() {
-//       setLoading(true);
-//       const payload: CertificatePayload = {};
-//       if (profileid) {
-//         payload.sessionid = profileid;
-//       } else {
-//         payload.career_name = fieldOfStudy;
-//       }
-
-//       try {
-//         const res = await fetch(`${API_BASE}/GenerateCertificate`, {
-//           method: 'POST',
-//           headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
-//           body: JSON.stringify(payload),
-//         });
-//         const result = await res.json();
-
-//         if (result.success === 1) {
-//           const certificateData: CertificateData = Array.isArray(result.data)
-//             ? result.data[0]
-//             : result.data;
-
-//           const rawDegree = certificateData?.deegree_name;
-//           const resolvedDegree = Array.isArray(rawDegree) ? rawDegree[0] : rawDegree;
-//           setDegree(resolvedDegree || '');
-
-//           setIndiaColleges(parseCollegeData(certificateData?.top_college_india));
-//           setAbroadColleges(parseCollegeData(certificateData?.top_college_abroad));
-//         }
-//       } catch (err) {
-//         console.error(err);
-//       } finally {
-//         setLoading(false);
-//       }
-//     }
-//     fetchCertificate();
-//   }, [profileid, fieldOfStudy]);
-
-//   const downloadCertificate = () => {
-//     import('html2canvas-pro').then(({ default: html2canvasPro }) => {
-//       const element = document.getElementById('certificate');
-//       if (!element) return;
-
-//       html2canvasPro(element, {
-//         scale: 2,
-//         useCORS: true,
-//         allowTaint: false,
-//       }).then((canvas) => {
-//         const link = document.createElement('a');
-//         link.download = 'Career-Certificate.png';
-//         link.href = canvas.toDataURL('image/png');
-//         link.click();
-//       });
-//     });
-//   };
-
-//   return (
-//     <div className="m-0 p-[15px] bg-white font-sans box-border">
-//       <button
-//         onClick={downloadCertificate}
-//         className="my-[15px] mx-auto block bg-[#2196f3] text-white border-none py-3 px-6 cursor-pointer font-semibold shadow-sm rounded-lg hover:opacity-90 transition"
-//       >
-//         Download Summary
-//       </button>
-
-//       <div
-//         id="certificate"
-//         className="w-full max-w-[900px] min-h-[650px] my-0 mx-auto bg-white relative overflow-hidden shadow-2xl rounded-[20px] p-10 box-border text-center"
-//         style={{ backgroundColor: '#ffffff' }}
-//       >
-//         <div className="relative z-[2]">
-//           <div
-//             className="w-[220px] h-[220px] rounded-full overflow-hidden relative border border-[#323232] mx-auto mb-4 shadow-sm"
-//             style={{ backgroundColor: '#e5e7eb' }}
-//           >
-//             {/* Plain <img>: html2canvas captures this element for the certificate download */}
-//             {/* eslint-disable-next-line @next/next/no-img-element */}
-//             <img src={image} alt="Profile Avatar" className="w-full h-full object-cover" />
-//             <div
-//               className="rounded-lg absolute bottom-0 left-1/2 -translate-x-1/2 w-[213px] h-[51px] flex flex-col justify-between items-center py-1 text-white z-10"
-//               style={{ backgroundColor: '#363636' }}
-//             >
-//               <span className="text-[10px] text-[#E46C09] font-semibold mt-1">www.lifepage.in/ai</span>
-//               <div className="w-[136px] h-[1px]" style={{ backgroundColor: 'rgba(255,255,255,0.2)' }} />
-//               <span className="text-[12px] font-medium mb-1">{name} {score}</span>
-//             </div>
-//           </div>
-
-//           <div className="text-gray-500 font-medium text-base sm:text-lg md:text-xl mt-[15px]">
-//             {displayName} decided to get into
-//           </div>
-//           <div className="text-xl text-[#E46C09] font-semibold mt-[15px]">{career || 'Chosen Path'}</div>
-//           <div className="text-gray-500 font-medium text-base sm:text-lg md:text-xl mt-[15px]">
-//             To achieve this, you need to pursue
-//           </div>
-//           <div className="text-xl text-[#E46C09] font-semibold mt-[15px]">
-//             {loading ? 'Analyzing degrees...' : degree || 'Recommended Specialization'}
-//           </div>
-
-//           <div className="grid grid-cols-1 md:grid-cols-2 gap-[30px] mt-10">
-//             {/* Top Colleges in India */}
-//             <div className="border-2 border-[#E46C09] rounded-[15px] p-5 text-left bg-gray-50/50" style={{ borderColor: '#E46C09' }}>
-//               <h2 className="text-center text-[#E46C09] font-bold text-lg mb-4" style={{ color: '#E46C09' }}>
-//                 Top Colleges in India
-//               </h2>
-//               {loading ? (
-//                 <p className="text-center text-sm text-gray-400">Loading institutions...</p>
-//               ) : (
-//                 <ol className="m-0 pl-6 list-decimal space-y-3">
-//                   {indiaColleges.map((college, idx) => (
-//                     <li key={idx} className="text-[15px] text-gray-800 font-medium leading-snug">
-//                       <span className="font-semibold text-gray-900">{college.college_name}</span>
-//                       {college.admission_criteria ? (
-//                         <p className="text-[13px] text-gray-600 font-normal mt-1 leading-relaxed">
-//                           <span className="font-medium text-[#E46C09]">Criteria: </span>
-//                           {college.admission_criteria}
-//                         </p>
-//                       ) : null}
-//                     </li>
-//                   ))}
-//                 </ol>
-//               )}
-//             </div>
-
-//             {/* Top Colleges Abroad */}
-//             <div className="border-2 border-[#E46C09] rounded-[15px] p-5 text-left bg-gray-50/50" style={{ borderColor: '#E46C09' }}>
-//               <h2 className="text-center text-[#E46C09] font-bold text-lg mb-4" style={{ color: '#E46C09' }}>
-//                 Top Colleges Abroad
-//               </h2>
-//               {loading ? (
-//                 <p className="text-center text-sm text-gray-400">Loading institutions...</p>
-//               ) : (
-//                 <ol className="m-0 pl-6 list-decimal space-y-3">
-//                   {abroadColleges.map((college, idx) => (
-//                     <li key={idx} className="text-[15px] text-gray-800 font-medium leading-snug">
-//                       <span className="font-semibold text-gray-900">{college.college_name}</span>
-//                       {college.admission_criteria ? (
-//                         <p className="text-[17px] text-gray-600 font-normal mt-1 leading-relaxed">
-//                           <span className="font-medium text-[#E46C09]">Criteria: </span>
-//                           {college.admission_criteria}
-//                         </p>
-//                       ) : null}
-//                     </li>
-//                   ))}
-//                 </ol>
-//               )}
-//             </div>
-//           </div>
-//         </div>
-//       </div>
-//     </div>
-//   );
-// }
-
-// export default function CareerCertificate() {
-//   return (
-//     <Suspense
-//       fallback={
-//         <div className="flex justify-center items-center min-h-screen font-sans text-gray-500 font-semibold animate-pulse">
-//           Generating your Summary...
-//         </div>
-//       }
-//     >
-//       <CertificateContent />
-//     </Suspense>
-//   );
-// }
-
 'use client';
 
-import React, { useState, useEffect, Suspense } from 'react';
+import { Fragment, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
+import { Download } from 'lucide-react';
 import { toast } from 'sonner';
 import { API_BASE } from '@/lib/api';
+import { loadBookInputs, paginate, paginateFlow } from '@/lib/careerBook';
+import { PDF_PAGE_HEIGHT, PDF_PAGE_WIDTH, downloadCareerBookPdf } from '@/lib/careerBookPdf';
+import { jakarta } from '@/lib/fonts';
 import { useAuth } from '../context/AuthContext';
-
-// Colors are also set inline so html2canvas captures them reliably in the download
-const BRAND = '#E46C09';
-const BRAND_SOFT = '#fed7aa';
-const BRAND_BG = '#fff7ed';
-const DONE = '#16a34a';
+import FlipBook, { type BookPage } from './components/FlipBook';
+import {
+  BLOCK_GAP,
+  BRAND,
+  BackCover,
+  ContinuedHeading,
+  DONE,
+  DreamIndexHeading,
+  EducationStage,
+  FrontCover,
+  InputRow,
+  PageNote,
+  PaperPage,
+  SCREEN_FRAME,
+  ProfessionalStage,
+  RoadmapHeading,
+  type CareerStage,
+  type EducationYear,
+  type StageTracking,
+} from './components/BookPages';
+import {
+  BOOKLET_FRAME,
+  BOOKLET_GAP,
+  BOOKLET_SECTION_GAP,
+  BookletBackCover,
+  BookletContents,
+  BookletContinued,
+  BookletCover,
+  BookletDreamHeading,
+  BookletEducationStage,
+  BookletInputRow,
+  BookletNote,
+  BookletNotes,
+  NOTES_HEADING,
+  NOTES_LINE,
+  BookletPage,
+  BookletProfessionalStage,
+  BookletRoadmapHeading,
+} from './components/BookletPages';
 
 type RoadmapType = 'education' | 'career';
 const progressKey = (type: RoadmapType, stageKey: string) => `${type}:${stageKey}`;
-
-interface EducationYear {
-  age: number | string;
-  level: string;
-  focus: string;
-  subjects: string[];
-  actions: string[];
-  exams: string[];
-}
-
-interface CareerStage {
-  age_group: string;
-  stage_title: string;
-  role: string;
-  milestones: string[];
-}
 
 interface CertificatePayload {
   sessionid?: string;
@@ -372,71 +139,62 @@ function requestCertificate(payload: CertificatePayload): Promise<CertificateRes
   return request;
 }
 
-function SectionCard({
-  title,
-  subtitle,
-  children,
-}: {
+/** A chapter of the book: its blocks are never split across pages */
+interface BookSection {
+  id: string;
   title: string;
-  /** Interactive extra under the title (progress count / login hint); left out of the download */
-  subtitle?: React.ReactNode;
-  children: React.ReactNode;
-}) {
-  return (
-    <div
-      className="border-2 rounded-[15px] p-5 sm:p-6 text-left mt-[30px]"
-      style={{ borderColor: BRAND, backgroundColor: '#fafafa' }}
-    >
-      <h2 className="text-center font-bold text-lg" style={{ color: BRAND }}>
-        {title}
-      </h2>
-      {subtitle && (
-        <div data-html2canvas-ignore className="mt-1 text-center text-[12.5px] text-gray-500">
-          {subtitle}
-        </div>
-      )}
-      <div className="mt-5">{children}</div>
-    </div>
-  );
+  /** Short name for the tab above the book */
+  tab: string;
+  heading: React.ReactNode;
+  /** Heading of the section's later pages */
+  continued: React.ReactNode;
+  blocks: { key: string; node: React.ReactNode }[];
 }
 
-/** "I've completed this stage" tick; hidden from the downloaded image */
-function StageCheckbox({
-  checked,
-  disabled,
-  onChange,
-}: {
-  checked: boolean;
-  disabled?: boolean;
-  onChange: (checked: boolean) => void;
-}) {
-  return (
-    <label
-      data-html2canvas-ignore
-      className="ml-auto flex shrink-0 cursor-pointer select-none items-center gap-1.5 text-[12px] font-medium text-gray-600"
-    >
-      <input
-        type="checkbox"
-        checked={checked}
-        disabled={disabled}
-        onChange={(e) => onChange(e.target.checked)}
-        className="h-4 w-4 cursor-pointer"
-        style={{ accentColor: DONE }}
-      />
-      {checked ? 'Completed' : 'Mark done'}
-    </label>
-  );
+const SPREAD_MIN_WIDTH = 660;
+/** Room beside the book for its shadow and the stacked page edges */
+const BOOK_MARGIN = 28;
+
+/** Real heights of the headings and blocks laid out inside `el` */
+function readHeights(el: HTMLElement): Record<string, number> {
+  const heights: Record<string, number> = {};
+  el.querySelectorAll<HTMLElement>('[data-measure]').forEach((node) => {
+    heights[node.dataset.measure!] = Math.ceil(node.getBoundingClientRect().height);
+  });
+  return heights;
+}
+
+function bookSize(available: number) {
+  const spread = available >= SPREAD_MIN_WIDTH;
+  const pageWidth = Math.floor(Math.min(440, spread ? (available - BOOK_MARGIN) / 2 : available - BOOK_MARGIN));
+  const pageHeight = Math.round(Math.max(600, Math.min(660, pageWidth * 1.5)));
+  return { spread, pageWidth, pageHeight };
+}
+
+function formatDate(iso: string) {
+  const stored = iso ? new Date(iso) : null;
+  const date = stored && !Number.isNaN(stored.getTime()) ? stored : new Date();
+  return date.toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' });
 }
 
 function CertificateContent() {
   const searchParams = useSearchParams();
 
-  const name = searchParams.get('name') || 'Career Seeker';
+  // The article page sends "Career Seeker" when it doesn't know the user's name
+  const nameParam = searchParams.get('name')?.trim() || '';
+  const name = nameParam === 'Career Seeker' ? '' : nameParam;
   const career = searchParams.get('career') || '';
   const score = searchParams.get('score') || '';
+  // The student's own guess, asked before the story (out of 100)
+  const guess = searchParams.get('guess') || '';
   const image = searchParams.get('image') || 'https://www.lifepage.in/support/choices.jpg';
   const profileid = searchParams.get('profileid') || '';
   const fieldOfStudy = searchParams.get('fieldOfStudy') || '';
+
+  // The ratings behind the score, kept by the article page in this tab
+  const [saved] = useState(() => loadBookInputs(profileid, fieldOfStudy));
+  const [date] = useState(() => formatDate(saved?.date ?? ''));
+  const inputs = saved?.inputs ?? [];
 
   const [degree, setDegree] = useState<string>('');
   const [educationRoadmap, setEducationRoadmap] = useState<EducationYear[]>([]);
@@ -453,9 +211,6 @@ function CertificateContent() {
   const [progressReady, setProgressReady] = useState(false);
   const [savingKey, setSavingKey] = useState<string>('');
   const canTrack = isLoggedIn && !!certificateId && progressReady;
-
-  const displayName =
-    name !== 'Career Seeker' && name.trim().length > 0 ? `${name} has` : 'You have';
 
   useEffect(() => {
     let ignore = false;
@@ -596,244 +351,432 @@ function CertificateContent() {
       </span>
     ) : undefined;
 
-  const downloadCertificate = () => {
-    import('html2canvas-pro').then(({ default: html2canvasPro }) => {
-      const element = document.getElementById('certificate');
-      if (!element) return;
+  const trackingFor = (type: RoadmapType, stageKey: string): StageTracking =>
+    canTrack && stageKey
+      ? {
+          done: isDone(type, stageKey),
+          saving: savingKey === progressKey(type, stageKey),
+          onChange: (on) => toggleStage(type, stageKey, on),
+        }
+      : null;
 
-      html2canvasPro(element, {
-        scale: 2,
-        useCORS: true,
-        allowTaint: false,
-      }).then((canvas) => {
-        const link = document.createElement('a');
-        link.download = 'Career-Certificate.png';
-        link.href = canvas.toDataURL('image/png');
-        link.click();
-      });
-    });
+  const note = (key: string, text: string) => [{ key, node: <PageNote>{text}</PageNote> }];
+
+  const sections: BookSection[] = [
+    {
+      id: 'dream',
+      title: 'Dream Index',
+      tab: 'Dream Index',
+      heading: <DreamIndexHeading name={name} score={score} guess={guess} hasInputs={inputs.length > 0} />,
+      continued: <ContinuedHeading title="Dream Index" />,
+      blocks: inputs.length
+        ? inputs.map((input, idx) => ({
+            key: `dream-${idx}`,
+            node: <InputRow input={input} showCategory={input.category !== inputs[idx - 1]?.category} />,
+          }))
+        : note('dream-none', 'Your ratings show here when you finish the self-assessment on a career story.'),
+    },
+    {
+      id: 'academic',
+      title: 'Academic Road Map',
+      tab: 'Academic',
+      heading: (
+        <RoadmapHeading
+          title="Academic Road Map"
+          lead={
+            degree && (
+              <>
+                To get there, pursue{' '}
+                <span className="font-bold" style={{ color: BRAND }}>
+                  {degree}
+                </span>
+              </>
+            )
+          }
+          progress={progressSubtitle(educationDone, educationRoadmap.length)}
+        />
+      ),
+      continued: <ContinuedHeading title="Academic Road Map" />,
+      blocks: loading
+        ? note('academic-loading', 'Writing your year-by-year study plan. This can take up to a minute the first time.')
+        : educationRoadmap.length === 0
+          ? note('academic-none', "We couldn't load the academic road map. Please reload the page to try again.")
+          : educationRoadmap.map((year, idx) => ({
+              key: `academic-${idx}`,
+              node: (
+                <EducationStage
+                  year={year}
+                  isCurrent={idx === currentEducationIdx}
+                  tracking={trackingFor('education', String(year.age))}
+                />
+              ),
+            })),
+    },
+    {
+      id: 'professional',
+      title: 'Professional Road Map',
+      tab: 'Professional',
+      heading: (
+        <RoadmapHeading title="Professional Road Map" progress={progressSubtitle(careerDone, careerRoadmap.length)} />
+      ),
+      continued: <ContinuedHeading title="Professional Road Map" />,
+      blocks: loading
+        ? note('professional-loading', 'Writing your career plan.')
+        : careerRoadmap.length === 0
+          ? note('professional-none', "We couldn't load the professional road map. Please reload the page to try again.")
+          : careerRoadmap.map((stage, idx) => ({
+              key: `professional-${idx}`,
+              node: <ProfessionalStage stage={stage} tracking={trackingFor('career', stage.age_group)} />,
+            })),
+    },
+  ];
+
+  // The PDF is a printed booklet: same text, its own look (no checkboxes or login hints)
+  const pdfNote = (key: string, text: string) => [{ key, node: <BookletNote>{text}</BookletNote> }];
+  const pdfSections: BookSection[] = [
+    {
+      id: 'dream',
+      title: 'Dream Index',
+      tab: 'Dream Index',
+      heading: <BookletDreamHeading name={name} score={score} guess={guess} hasInputs={inputs.length > 0} />,
+      continued: <BookletContinued title="Dream Index" />,
+      blocks: inputs.length
+        ? inputs.map((input, idx) => ({
+            key: `dream-${idx}`,
+            node: <BookletInputRow input={input} showCategory={input.category !== inputs[idx - 1]?.category} />,
+          }))
+        : pdfNote('dream-none', 'Your ratings show here when you finish the self-assessment on a career story.'),
+    },
+    {
+      id: 'academic',
+      title: 'Academic Road Map',
+      tab: 'Academic',
+      heading: (
+        <BookletRoadmapHeading
+          title="Academic Road Map"
+          lead={
+            degree && (
+              <>
+                To get there, pursue <span className="font-bold" style={{ color: BRAND }}>{degree}</span>
+              </>
+            )
+          }
+        />
+      ),
+      continued: <BookletContinued title="Academic Road Map" />,
+      blocks: educationRoadmap.length
+        ? educationRoadmap.map((year, idx) => ({
+            key: `academic-${idx}`,
+            node: <BookletEducationStage year={year} done={canTrack && isDone('education', String(year.age))} />,
+          }))
+        : pdfNote('academic-none', "We couldn't load the academic road map."),
+    },
+    {
+      id: 'professional',
+      title: 'Professional Road Map',
+      tab: 'Professional',
+      heading: <BookletRoadmapHeading title="Professional Road Map" />,
+      continued: <BookletContinued title="Professional Road Map" />,
+      blocks: careerRoadmap.length
+        ? careerRoadmap.map((stage, idx) => ({
+            key: `professional-${idx}`,
+            node: <BookletProfessionalStage stage={stage} done={canTrack && isDone('career', stage.age_group)} />,
+          }))
+        : pdfNote('professional-none', "We couldn't load the professional road map."),
+    },
+  ];
+  const pdfSectionText: Record<string, string> = {
+    dream: `How well ${name || 'you'} match${name ? 'es' : ''} this career, and the ratings behind it`,
+    academic: 'Year by year, from school to the right degree',
+    professional: 'From the first job to the top of the career',
   };
 
+  // Size of the book, from the space available (the article page shows this in an iframe)
+  const [available, setAvailable] = useState(0);
+  const containerRef = useCallback((el: HTMLDivElement | null) => {
+    if (!el) return;
+    const observer = new ResizeObserver(() => setAvailable(el.clientWidth));
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  const { spread, pageWidth, pageHeight } = bookSize(available);
+
+  // Every heading and block is laid out once, hidden, at page width: their real heights decide
+  // where the pages break
+  const [heights, setHeights] = useState<Record<string, number>>({});
+  const measureRef = useCallback((el: HTMLDivElement | null) => {
+    if (!el) return;
+    const observer = new ResizeObserver(() => setHeights(readHeights(el)));
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  const buildBook = (blockHeights: Record<string, number>, height: number) => {
+    const pages: BookPage[] = [
+      { key: 'cover', isCover: true, node: <FrontCover name={name} career={career || fieldOfStudy} image={image} /> },
+    ];
+    const chapters = [{ label: 'Cover', page: 0 }];
+    for (const section of sections) {
+      chapters.push({ label: section.tab, page: pages.length });
+      const blocksPerPage = paginate(
+        section.blocks.map((block) => blockHeights[block.key] ?? 0),
+        {
+          pageHeight: height - SCREEN_FRAME.top - SCREEN_FRAME.bottom,
+          headingHeight: blockHeights[`${section.id}-heading`] ?? 0,
+          continuedHeight: blockHeights[`${section.id}-continued`] ?? 0,
+          gap: BLOCK_GAP,
+        }
+      );
+      blocksPerPage.forEach((blockIndexes, idx) => {
+        pages.push({
+          key: `${section.id}-page-${idx}`,
+          node: (
+            <PaperPage date={date} number={pages.length}>
+              {idx === 0 ? section.heading : section.continued}
+              {blockIndexes.map((b) => (
+                <Fragment key={section.blocks[b].key}>{section.blocks[b].node}</Fragment>
+              ))}
+            </PaperPage>
+          ),
+        });
+      });
+    }
+    pages.push({ key: 'back-cover', isCover: true, node: <BackCover /> });
+    return { pages, chapters };
+  };
+  const { pages, chapters } = buildBook(heights, pageHeight);
+
+  // The PDF is A5 on every device, so the text is measured and split into
+  // pages again for it, then each flat page is captured (html2canvas can't draw the 3D book)
+  const [exporting, setExporting] = useState(false);
+  const [pdfHeights, setPdfHeights] = useState<Record<string, number> | null>(null);
+  const [pagesDone, setPagesDone] = useState(0);
+  const pdfPagesRef = useRef<HTMLDivElement>(null);
+  const pdfMeasureRef = useCallback((el: HTMLDivElement | null) => {
+    if (el) setPdfHeights(readHeights(el));
+  }, []);
+  const careerTitle = career || fieldOfStudy;
+  // What the QR code on the back cover opens: this career's story on the live site
+  const careerUrl = profileid
+    ? `https://lifepage.ai/articles?${new URLSearchParams({ profileid, ...(careerTitle ? { topic: careerTitle } : {}) })}`
+    : `https://lifepage.ai/articles?${new URLSearchParams({ fieldOfStudy })}`;
+  // null while it's being made; '' when it couldn't be (the back cover then goes without)
+  const [qrSrc, setQrSrc] = useState<string | null>(null);
+  const startExport = async () => {
+    setExporting(true);
+    try {
+      const QRCode = await import('qrcode');
+      setQrSrc(await QRCode.toDataURL(careerUrl, { margin: 0, width: 300, color: { dark: '#1F2328', light: '#ffffff' } }));
+    } catch (err) {
+      console.error('QR code error:', err);
+      setQrSrc('');
+    }
+  };
+
+  const shortRole = (role: string | undefined) => (role ?? '').split('/')[0].trim();
+  const careerPath =
+    careerRoadmap.length > 1
+      ? `${shortRole(careerRoadmap[0].role)} → ${shortRole(careerRoadmap[careerRoadmap.length - 1].role)}`
+      : '';
+
+  const buildPdfBook = (blockHeights: Record<string, number>) => {
+    const footer = ['LifePage Career Book', name, careerTitle].filter(Boolean).join(' · ');
+    const gapOf = (section: BookSection) => (section.id === 'dream' ? BOOKLET_GAP.dream : BOOKLET_GAP.roadmap);
+    const flow = paginateFlow(
+      pdfSections.map((section) => ({
+        headingHeight: blockHeights[`${section.id}-heading`] ?? 0,
+        continuedHeight: blockHeights[`${section.id}-continued`] ?? 0,
+        blockHeights: section.blocks.map((block) => blockHeights[block.key] ?? 0),
+        gap: gapOf(section),
+      })),
+      { pageHeight: PDF_PAGE_HEIGHT - BOOKLET_FRAME.top - BOOKLET_FRAME.bottom, sectionGap: BOOKLET_SECTION_GAP }
+    );
+    const contentHeight = PDF_PAGE_HEIGHT - BOOKLET_FRAME.top - BOOKLET_FRAME.bottom;
+    const segmentHeight = (seg: (typeof flow)[number][number]) => {
+      const section = pdfSections[seg.section];
+      const head = blockHeights[`${section.id}-${seg.continued ? 'continued' : 'heading'}`] ?? 0;
+      return seg.blocks.reduce((sum, b) => sum + gapOf(section) + (blockHeights[section.blocks[b].key] ?? 0), head);
+    };
+    const pageUsed = (segments: (typeof flow)[number]) =>
+      segments.reduce((sum, seg, idx) => sum + segmentHeight(seg) + (idx ? BOOKLET_SECTION_GAP : 0), 0);
+    // The edge label names the section that fills most of the page
+    const labelOf = (segments: (typeof flow)[number]) => {
+      const biggest = segments.reduce((best, seg) => (segmentHeight(seg) > segmentHeight(best) ? seg : best));
+      return pdfSections[biggest.section].title;
+    };
+    // What's left of the last page becomes ruled lines for notes, when there's room for a few
+    const notesSpace = flow.length ? contentHeight - pageUsed(flow[flow.length - 1]) - BOOKLET_SECTION_GAP - NOTES_HEADING : 0;
+    const notesLines = Math.floor(notesSpace / NOTES_LINE);
+    // Page 0 is the cover and 1 the contents, so the flowed pages start at 2
+    const startOf = (sectionIdx: number) =>
+      2 + flow.findIndex((page) => page.some((seg) => seg.section === sectionIdx && !seg.continued));
+    const sectionPages: BookPage[] = flow.map((segments, pageIdx) => ({
+      key: `pdf-page-${pageIdx}`,
+      node: (
+        <BookletPage label={labelOf(segments)} number={pageIdx + 2} footer={footer}>
+          {segments.map((seg, segIdx) => {
+            const section = pdfSections[seg.section];
+            return (
+              <div key={`${section.id}-${seg.continued ? 'continued' : 'start'}`} style={{ marginTop: segIdx ? BOOKLET_SECTION_GAP : 0 }}>
+                <div className="flow-root">{seg.continued ? section.continued : section.heading}</div>
+                {seg.blocks.map((b) => (
+                  <div key={section.blocks[b].key} className="flow-root" style={{ marginTop: gapOf(section) }}>
+                    {section.blocks[b].node}
+                  </div>
+                ))}
+              </div>
+            );
+          })}
+          {pageIdx === flow.length - 1 && notesLines >= 4 && (
+            <div style={{ marginTop: BOOKLET_SECTION_GAP }}>
+              <BookletNotes lines={notesLines} />
+            </div>
+          )}
+        </BookletPage>
+      ),
+    }));
+    const pages: BookPage[] = [
+      {
+        key: 'cover',
+        isCover: true,
+        node: <BookletCover name={name} career={careerTitle} image={image} year={date.slice(-4)} />,
+      },
+      {
+        key: 'contents',
+        node: (
+          <BookletPage label="Contents" number={1} footer={footer}>
+            <BookletContents
+              date={date}
+              name={name}
+              entries={pdfSections.map((section, idx) => ({ title: section.title, text: pdfSectionText[section.id], page: startOf(idx) }))}
+              summary={[
+                { label: 'Career', value: careerTitle },
+                { label: 'Dream index', value: inputs.length ? score : '' },
+                { label: 'Degree', value: degree },
+                { label: 'Career path', value: careerPath },
+              ]}
+            />
+          </BookletPage>
+        ),
+      },
+      ...sectionPages,
+      { key: 'back-cover', isCover: true, node: <BookletBackCover qr={qrSrc ?? ''} /> },
+    ];
+    return pages;
+  };
+  const pdfPages = exporting && pdfHeights ? buildPdfBook(pdfHeights) : [];
+
+  useEffect(() => {
+    const container = pdfPagesRef.current;
+    if (!exporting || !pdfHeights || qrSrc === null || !container) return;
+    let cancelled = false;
+    downloadCareerBookPdf(Array.from(container.children) as HTMLElement[], {
+      name,
+      career: careerTitle,
+      onPage: setPagesDone,
+      isCancelled: () => cancelled,
+    })
+      .catch((err) => {
+        console.error('Career book download error:', err);
+        if (!cancelled) toast.error("Couldn't create the PDF. Please try again.");
+      })
+      .finally(() => {
+        if (cancelled) return;
+        setExporting(false);
+        setPdfHeights(null);
+        setQrSrc(null);
+        setPagesDone(0);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [exporting, pdfHeights, qrSrc, name, careerTitle]);
+
+  const measured = (list: BookSection[]) =>
+    list.map((section) => (
+      <Fragment key={section.id}>
+        <div data-measure={`${section.id}-heading`} className="flow-root">
+          {section.heading}
+        </div>
+        <div data-measure={`${section.id}-continued`} className="flow-root">
+          {section.continued}
+        </div>
+        {section.blocks.map((block) => (
+          <div key={block.key} data-measure={block.key} className="flow-root">
+            {block.node}
+          </div>
+        ))}
+      </Fragment>
+    ));
+
+
   return (
-    <div className="m-0 p-[15px] bg-white font-sans box-border">
+    <div
+      className={`relative flex-1 px-2 py-4 sm:px-4 ${jakarta.className}`}
+      style={{ backgroundColor: '#EDF0F4', overflowX: 'clip' }}
+    >
+      <div ref={containerRef} className="mx-auto w-full max-w-[940px]">
+        {available > 0 && Object.keys(heights).length > 0 && (
+          <FlipBook pages={pages} sections={chapters} pageWidth={pageWidth} pageHeight={pageHeight} spread={spread} />
+        )}
+      </div>
+
       <button
-        onClick={downloadCertificate}
-        className="my-[15px] mx-auto block bg-[#2196f3] text-white border-none py-3 px-6 cursor-pointer font-semibold shadow-sm rounded-lg hover:opacity-90 transition"
+        type="button"
+        onClick={startExport}
+        disabled={loading || exporting}
+        className="mx-auto mt-2 flex h-11 items-center gap-2 rounded-full px-5 text-sm font-semibold text-[#A34505] transition hover:bg-white disabled:opacity-50"
       >
-        Download Summary
+        <Download className="h-4 w-4" aria-hidden />
+        {!exporting
+          ? 'Download as PDF'
+          : `Making your PDF${pdfPages.length ? `: page ${Math.min(pagesDone + 1, pdfPages.length)} of ${pdfPages.length}` : ''}…`}
       </button>
 
-      <div
-        id="certificate"
-        className="w-full max-w-[900px] min-h-[650px] my-0 mx-auto bg-white relative overflow-hidden shadow-2xl rounded-[20px] p-5 sm:p-10 box-border text-center"
-        style={{ backgroundColor: '#ffffff' }}
-      >
-        <div className="relative z-[2]">
-          <div
-            className="w-[220px] h-[220px] rounded-full overflow-hidden relative border border-[#323232] mx-auto mb-4 shadow-sm"
-            style={{ backgroundColor: '#e5e7eb' }}
-          >
-            {/* Plain <img>: html2canvas captures this element for the certificate download */}
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={image} alt="Profile Avatar" className="w-full h-full object-cover" />
-            <div
-              className="rounded-lg absolute bottom-0 left-1/2 -translate-x-1/2 w-[213px] h-[51px] flex flex-col justify-between items-center py-1 text-white z-10"
-              style={{ backgroundColor: '#363636' }}
-            >
-              <span className="text-[10px] font-semibold mt-1" style={{ color: BRAND }}>
-                www.lifepage.in/ai
-              </span>
-              <div className="w-[136px] h-[1px]" style={{ backgroundColor: 'rgba(255,255,255,0.2)' }} />
-              <span className="text-[12px] font-medium mb-1">{name} {score}</span>
-            </div>
+      {available > 0 && (
+        <div aria-hidden inert className="pointer-events-none absolute left-0 top-0 h-0 w-0 overflow-hidden">
+          <div ref={measureRef} className="text-left" style={{ width: pageWidth - SCREEN_FRAME.left - SCREEN_FRAME.right }}>
+            {measured(sections)}
           </div>
-
-          <div className="text-gray-500 font-medium text-base sm:text-lg md:text-xl mt-[15px]">
-            {displayName} decided to get into
-          </div>
-          <div className="text-xl font-semibold mt-[15px]" style={{ color: BRAND }}>
-            {career || 'Chosen Path'}
-          </div>
-          <div className="text-gray-500 font-medium text-base sm:text-lg md:text-xl mt-[15px]">
-            To achieve this, you need to pursue
-          </div>
-          <div className="text-xl font-semibold mt-[15px]" style={{ color: BRAND }}>
-            {loading ? 'Analyzing degrees...' : degree || 'Recommended Specialization'}
-          </div>
-
-          {/* Year-wise Educational Roadmap */}
-          <SectionCard
-            title="Year-wise Educational Roadmap"
-            subtitle={progressSubtitle(educationDone, educationRoadmap.length)}
-          >
-            {loading ? (
-              <p className="text-center text-sm text-gray-400">Building your education plan...</p>
-            ) : educationRoadmap.length === 0 ? (
-              <p className="text-center text-sm text-gray-400">Education roadmap unavailable.</p>
-            ) : (
-              <ol className="relative m-0 p-0 list-none">
-                {educationRoadmap.map((year, idx) => {
-                  const isLast = idx === educationRoadmap.length - 1;
-                  const stageKey = String(year.age);
-                  const done = canTrack && isDone('education', stageKey);
-                  const isCurrent = idx === currentEducationIdx;
-                  return (
-                    <li key={`${year.age}-${idx}`} className="relative flex gap-3 sm:gap-4 pb-4">
-                      {/* Timeline rail */}
-                      {!isLast && (
-                        <span
-                          aria-hidden
-                          className="absolute left-[23px] top-[48px] bottom-0 w-[2px]"
-                          style={{ backgroundColor: BRAND_SOFT }}
-                        />
-                      )}
-
-                      {/* Age bubble */}
-                      <div
-                        className="relative z-[1] shrink-0 w-12 h-12 rounded-full flex flex-col items-center justify-center text-white leading-none"
-                        style={{ backgroundColor: done ? DONE : BRAND, color: '#ffffff' }}
-                      >
-                        <span className="text-[9px] font-medium opacity-90">AGE</span>
-                        <span className="text-[16px] font-bold">{year.age}</span>
-                      </div>
-
-                      {/* Year card */}
-                      <div
-                        className="flex-1 min-w-0 rounded-[12px] border p-3 sm:p-4"
-                        style={{
-                          backgroundColor: '#ffffff',
-                          borderColor: isCurrent ? BRAND : done ? '#bbf7d0' : BRAND_SOFT,
-                          borderWidth: isCurrent ? 2 : 1,
-                        }}
-                      >
-                        <div className="flex flex-wrap items-center gap-2 mb-1.5">
-                          {isCurrent && (
-                            <span
-                              data-html2canvas-ignore
-                              className="inline-block rounded-full px-2.5 py-0.5 text-[11px] font-bold text-white"
-                              style={{ backgroundColor: BRAND }}
-                            >
-                              You are here
-                            </span>
-                          )}
-                          {year.level && (
-                            <span
-                              className="inline-block rounded-full px-2.5 py-0.5 text-[11px] font-semibold"
-                              style={{ backgroundColor: BRAND_BG, color: BRAND }}
-                            >
-                              {year.level}
-                            </span>
-                          )}
-                          <h3 className="text-[15px] font-semibold text-gray-900 leading-snug">
-                            {year.focus}
-                          </h3>
-                          {canTrack && (
-                            <StageCheckbox
-                              checked={done}
-                              disabled={savingKey === progressKey('education', stageKey)}
-                              onChange={(on) => toggleStage('education', stageKey, on)}
-                            />
-                          )}
-                        </div>
-
-                        {year.subjects.length > 0 && (
-                          <div className="flex flex-wrap gap-1.5 mb-2">
-                            {year.subjects.map((subject, sIdx) => (
-                              <span
-                                key={sIdx}
-                                className="inline-block rounded-md px-2 py-0.5 text-[11.5px] text-gray-700"
-                                style={{ backgroundColor: '#f3f4f6' }}
-                              >
-                                {subject}
-                              </span>
-                            ))}
-                          </div>
-                        )}
-
-                        {year.actions.length > 0 && (
-                          <ul className="m-0 pl-5 list-disc space-y-1">
-                            {year.actions.map((action, aIdx) => (
-                              <li key={aIdx} className="text-[13px] text-gray-700 leading-relaxed">
-                                {action}
-                              </li>
-                            ))}
-                          </ul>
-                        )}
-
-                        {year.exams.length > 0 && (
-                          <p className="text-[12.5px] text-gray-700 mt-2 leading-relaxed">
-                            <span className="font-semibold" style={{ color: BRAND }}>
-                              Exams:{' '}
-                            </span>
-                            {year.exams.join(', ')}
-                          </p>
-                        )}
-                      </div>
-                    </li>
-                  );
-                })}
-              </ol>
-            )}
-          </SectionCard>
-
-          {/* Short Career Roadmap */}
-          <SectionCard title="Career Roadmap" subtitle={progressSubtitle(careerDone, careerRoadmap.length)}>
-            {loading ? (
-              <p className="text-center text-sm text-gray-400">Building your career roadmap...</p>
-            ) : careerRoadmap.length === 0 ? (
-              <p className="text-center text-sm text-gray-400">Career roadmap unavailable.</p>
-            ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                {careerRoadmap.map((stage, idx) => {
-                  const done = canTrack && isDone('career', stage.age_group);
-                  return (
-                  <div
-                    key={idx}
-                    className="rounded-[12px] border p-4"
-                    style={{ backgroundColor: '#ffffff', borderColor: done ? '#bbf7d0' : BRAND_SOFT }}
-                  >
-                    <div className="mb-2 flex items-center gap-2">
-                      <span
-                        className="inline-block rounded-full px-3 py-0.5 text-xs font-bold text-white"
-                        style={{ backgroundColor: done ? DONE : BRAND, color: '#ffffff' }}
-                      >
-                        Age {stage.age_group}
-                      </span>
-                      {canTrack && stage.age_group && (
-                        <StageCheckbox
-                          checked={done}
-                          disabled={savingKey === progressKey('career', stage.age_group)}
-                          onChange={(on) => toggleStage('career', stage.age_group, on)}
-                        />
-                      )}
-                    </div>
-                    <h3 className="text-[15px] font-semibold text-gray-900 leading-snug">
-                      {stage.stage_title}
-                    </h3>
-                    {stage.role && (
-                      <p className="text-[13px] font-medium mt-0.5" style={{ color: BRAND }}>
-                        {stage.role}
-                      </p>
-                    )}
-                    {stage.milestones.length > 0 && (
-                      <ul className="m-0 mt-2 pl-5 list-disc space-y-1">
-                        {stage.milestones.map((milestone, mIdx) => (
-                          <li key={mIdx} className="text-[13px] text-gray-700 leading-relaxed">
-                            {milestone}
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </div>
-                  );
-                })}
-              </div>
-            )}
-          </SectionCard>
         </div>
-      </div>
+      )}
+
+      {/* Checkboxes and login hints are for the screen, not for paper */}
+      {exporting && (
+        <div
+          aria-hidden
+          inert
+          className="absolute top-0 [&_[data-html2canvas-ignore]]:hidden"
+          style={{ left: -10000, width: PDF_PAGE_WIDTH }}
+        >
+          {!pdfHeights && (
+            <div ref={pdfMeasureRef} className="text-left" style={{ width: PDF_PAGE_WIDTH - BOOKLET_FRAME.left - BOOKLET_FRAME.right }}>
+              {measured(pdfSections)}
+            </div>
+          )}
+          <div ref={pdfPagesRef}>
+            {pdfPages.map((page) => (
+              <div
+                key={page.key}
+                className="overflow-hidden"
+                style={{ width: PDF_PAGE_WIDTH, height: PDF_PAGE_HEIGHT, backgroundColor: '#ffffff' }}
+              >
+                {page.node}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
+}
+
+const noSubscription = () => () => {};
+
+/** The book needs the browser (saved ratings, local date, measured text), so render it only there */
+function BrowserOnly({ children }: { children: React.ReactNode }) {
+  const isBrowser = useSyncExternalStore(noSubscription, () => true, () => false);
+  return isBrowser ? children : null;
 }
 
 export default function CareerCertificate() {
@@ -841,11 +784,13 @@ export default function CareerCertificate() {
     <Suspense
       fallback={
         <div className="flex justify-center items-center min-h-screen font-sans text-gray-500 font-semibold animate-pulse">
-          Generating your Summary...
+          Opening your Career Book...
         </div>
       }
     >
-      <CertificateContent />
+      <BrowserOnly>
+        <CertificateContent />
+      </BrowserOnly>
     </Suspense>
   );
 }

@@ -80,7 +80,7 @@ export default function AvatarPanel({ careerName, imageSrc, dreamIndexScore, sav
             className="absolute bottom-0 left-1/2 z-10 flex h-[54px] w-[213px] -translate-x-1/2 flex-col items-center justify-between py-1.5 text-white"
             style={{ backgroundColor: "rgba(17,24,39,0.88)" }}
           >
-            <span className="text-[10px] font-semibold text-[#E8A54B]">www.lifepage.in/ai</span>
+            <span className="text-[10px] font-semibold text-[#E8A54B]">lifepage.ai</span>
             <div className="h-[1px] w-[136px]" style={{ backgroundColor: "rgba(255,255,255,0.2)" }} />
             <span className="mb-1 text-[12px] font-semibold">
               {dreamIndexScore !== null ? `${displayName} ${dreamIndexScore}%` : displayName}

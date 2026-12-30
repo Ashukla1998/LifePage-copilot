@@ -1,0 +1,136 @@
+/* A sheet turns around the spine (its left edge). z-index moves with it, so the order of several
+   sheets turning together swaps at the halfway point, when they are edge-on and invisible. */
+.sheet {
+  position: absolute;
+  top: 0;
+  transform-origin: left center;
+  transform-style: preserve-3d;
+  transform: perspective(2200px) rotateY(0deg);
+  z-index: var(--z-right);
+}
+
+.turned {
+  transform: perspective(2200px) rotateY(-180deg);
+  z-index: var(--z-left);
+}
+
+.forward {
+  animation: turn-forward var(--turn-ms) cubic-bezier(0.45, 0.05, 0.55, 0.95) both;
+}
+
+.backward {
+  animation: turn-backward var(--turn-ms) cubic-bezier(0.45, 0.05, 0.55, 0.95) both;
+}
+
+@keyframes turn-forward {
+  from {
+    transform: perspective(2200px) rotateY(0deg);
+    z-index: var(--z-right);
+  }
+  to {
+    transform: perspective(2200px) rotateY(-180deg);
+    z-index: var(--z-left);
+  }
+}
+
+@keyframes turn-backward {
+  from {
+    transform: perspective(2200px) rotateY(-180deg);
+    z-index: var(--z-left);
+  }
+  to {
+    transform: perspective(2200px) rotateY(0deg);
+    z-index: var(--z-right);
+  }
+}
+
+.face {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.front {
+  border-radius: 3px 10px 10px 3px;
+}
+
+.back {
+  transform: rotateY(180deg);
+  border-radius: 10px 3px 3px 10px;
+}
+
+/* Paper falls into the binding */
+.gutterLeft,
+.gutterRight,
+.shade {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.gutterLeft {
+  background: linear-gradient(to right, rgba(30, 20, 10, 0.16), rgba(30, 20, 10, 0.04) 4%, transparent 10%);
+}
+
+.gutterRight {
+  background: linear-gradient(to left, rgba(30, 20, 10, 0.16), rgba(30, 20, 10, 0.04) 4%, transparent 10%);
+}
+
+/* The sheet darkens as it lifts away from the light */
+.shade {
+  background: linear-gradient(to right, rgba(20, 14, 8, 0.45), rgba(20, 14, 8, 0.12) 60%, rgba(20, 14, 8, 0.3));
+  animation: shade var(--turn-ms) ease-in-out both;
+}
+
+@keyframes shade {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+/* Folded corner that turns the page */
+.corner {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 44px;
+  height: 44px;
+  cursor: pointer;
+}
+
+.corner::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 26px;
+  height: 26px;
+  background: linear-gradient(to top right, #d9d4cd 0%, #f6f3ef 48%, #cbd2dc 50%, #e6eaf0 100%);
+  border-bottom-left-radius: 4px;
+  box-shadow: -2px 2px 4px rgba(30, 20, 10, 0.18);
+  transition: width 0.2s ease, height 0.2s ease;
+}
+
+.corner:hover::before,
+.corner:focus-visible::before {
+  width: 40px;
+  height: 40px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .forward,
+  .backward,
+  .shade {
+    animation: none;
+  }
+
+  .shade {
+    opacity: 0;
+  }
+}

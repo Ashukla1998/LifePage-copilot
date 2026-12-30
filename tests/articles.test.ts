@@ -146,13 +146,26 @@ test("answers are stored per question and default to the middle rating", () => {
   assert.equal(findAnswer([], null), DEFAULT_RATING);
 
   const once = upsertAnswer([], q1, 8);
-  assert.deepEqual(once, [{ category: "Education", weight: 10, value: 8 }]);
+  assert.deepEqual(once.map(({ category, weight, value }) => ({ category, weight, value })), [
+    { category: "Education", weight: 10, value: 8 },
+  ]);
 
   const updated = upsertAnswer(upsertAnswer(once, q2, 3), q1, 9);
   assert.equal(updated.length, 2);
   assert.equal(findAnswer(updated, q1), 9);
   assert.equal(findAnswer(updated, q2), 3);
   assert.equal(once[0].value, 8, "does not mutate the previous list");
+});
+
+test("questions with the same category and weight keep separate answers", () => {
+  // Advisor questions (with ids) and AI questions (no ids) that share category and weight
+  const a = { questionid: "S-6", que_category: "Skills", question: "Decision Making", percentage: "5" };
+  const b = { questionid: "S-7", que_category: "Skills", question: "Public Dealing", percentage: "5" };
+  const c = { que_category: "Skills", question: "Patience", percentage: 5 };
+  const d = { que_category: "Skills", question: "Team work", percentage: 5 };
+  const all = [a, b, c, d].reduce((list, q, i) => upsertAnswer(list, q, i + 2), [] as ReturnType<typeof upsertAnswer>);
+  assert.equal(all.length, 4);
+  assert.deepEqual([a, b, c, d].map((q) => findAnswer(all, q)), [2, 3, 4, 5]);
 });
 
 test("video helpers resolve bucket files, DASH manifests and YouTube links", () => {

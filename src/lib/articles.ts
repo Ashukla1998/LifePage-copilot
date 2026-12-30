@@ -25,6 +25,8 @@ export interface ContentSection {
 }
 
 export interface QuestionResponse {
+  /** Which question this answers (see answerKey); not sent to /DreamIndex */
+  key: string;
   category: string;
   weight: number;
   value: number;
@@ -185,8 +187,10 @@ export function prevStep(sections: ContentSection[], step: Step): Step {
 }
 
 // Answers are identified by category + weight, which is what the DreamIndex API receives
-const sameQuestion = (r: QuestionResponse, q: QuestionDetail) =>
-  r.category === q.que_category && r.weight === Number(q.percentage);
+// One answer per question: by questionid (advisor stories), else by category + question text
+// (AI stories). Category + weight alone isn't enough: many questions share both.
+const answerKey = (q: QuestionDetail) => q.questionid || `${q.que_category.trim()}|${q.question.trim()}`;
+const sameQuestion = (r: QuestionResponse, q: QuestionDetail) => r.key === answerKey(q);
 
 export function findAnswer(responses: QuestionResponse[], question: QuestionDetail | null): number {
   if (!question) return DEFAULT_RATING;
@@ -201,7 +205,7 @@ export function upsertAnswer(
 ): QuestionResponse[] {
   const exists = responses.some((r) => sameQuestion(r, question));
   if (exists) return responses.map((r) => (sameQuestion(r, question) ? { ...r, value } : r));
-  return [...responses, { category: question.que_category, weight: Number(question.percentage), value }];
+  return [...responses, { key: answerKey(question), category: question.que_category, weight: Number(question.percentage), value }];
 }
 
 export function getYouTubeEmbedUrl(url: string): string | null {
